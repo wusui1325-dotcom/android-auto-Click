@@ -103,6 +103,7 @@ class OverlayService : Service() {
         /** Stop playback and the foreground service, and keep the saved points. */
         const val ACTION_RELEASE = "release"
         const val ACTION_RECENTER = "recenter"
+        const val ACTION_FIND_BAR = "com.wusui.androidautoclick.action.FIND_BAR"
         const val EXTRA_TYPE = "session_type"
         private const val MARKER_ALPHA = 0.75f
     }
@@ -598,6 +599,19 @@ class OverlayService : Service() {
             requestSettle()
             return START_STICKY
         }
+        if (intent?.action == ACTION_FIND_BAR) {
+            startFg()
+            if (barView == null) {
+                if (!showBar()) {
+                    closeAll(endSession = false)
+                    return START_NOT_STICKY
+                }
+                barView?.post { findBarNow() }
+            } else {
+                findBarNow()
+            }
+            return START_STICKY
+        }
         startFg()
         val restarted = intent == null || (flags and START_FLAG_REDELIVERY) != 0
         val action = SessionStartPolicy.resolve(
@@ -695,6 +709,44 @@ class OverlayService : Service() {
     }
 
     private fun screenSize(): Pair<Int, Int> = ScreenMetrics.realSize(this, configOverride)
+
+    /**
+     * Move the existing bar into the current screen. Size comes from
+     * [ScreenMetrics.realSize], which uses the configuration frame when
+     * [android.view.Display.getRealSize] still reports the cold-start portrait.
+     * Click points are left where they are.
+     */
+    private fun findBarNow() {
+        val view = barView ?: return
+        val params = barParams ?: return
+        val w = when {
+            view.width > 0 -> view.width
+            barW > 0 -> barW
+            else -> dp(120)
+        }
+        val h = when {
+            view.height > 0 -> view.height
+            barH > 0 -> barH
+            else -> dp(48)
+        }
+        val (sw, sh) = screenSize()
+        val cut = ScreenMetrics.cutoutInsets(this)
+        val maxLeft = (sw - w).coerceAtLeast(0)
+        val left = ((sw - w) / 2).coerceIn(0, maxLeft)
+        val maxTop = (sh - h).coerceAtLeast(0)
+        val top = cut.top.coerceAtLeast(0).coerceAtMost(maxTop)
+        barW = w
+        barH = h
+        barCenterX = left + w / 2f - layoutOffset.x
+        barCenterY = top + h / 2f - layoutOffset.y
+        params.x = (barCenterX - w / 2f).toInt()
+        params.y = (barCenterY - h / 2f).toInt()
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Exception) {
+        }
+        syncAnchor(sw, sh)
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

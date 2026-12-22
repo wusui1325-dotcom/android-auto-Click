@@ -14,6 +14,7 @@ import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.root.RootStatus
 import com.wusui.androidautoclick.service.ClickAccessibilityService
 import com.wusui.androidautoclick.service.ClickNotification
+import com.wusui.androidautoclick.service.PlaybackNotificationText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +51,9 @@ object ClickEngine {
 
     private var generation = 0
     private var cursor = PlaybackPlan.PlaybackCursor()
+    /** 1-based step currently posted to the run notification; null if none. */
+    private var playbackPointIndex: Int? = null
+    private var playbackPointTotal: Int = 0
     private var startElapsed = 0L
     private var startWallMs = 0L
     private var lastRecordStamp = 0L
@@ -96,6 +100,8 @@ object ClickEngine {
         generation++
         val gen = generation
         cursor = PlaybackPlan.PlaybackCursor()
+        playbackPointIndex = null
+        playbackPointTotal = 0
         consecutiveFails = 0
         AppStore.setDeleteMode(false)
         heldClickDone = 0
@@ -118,7 +124,7 @@ object ClickEngine {
             message = if (showCountdownNow) msg(R.string.status_countdown, seconds) else msg(R.string.status_running),
             lastError = ""
         )
-        AppStore.appContext?.let { ClickNotification.showRunning(it, _status.value.message) }
+        refreshStatusNotification()
         if (deferForRoot) {
             val ctx = AppStore.appContext
             if (ctx == null) {
@@ -171,7 +177,7 @@ object ClickEngine {
                         message = text
                     )
                 }
-                AppStore.appContext?.let { ctx -> ClickNotification.showRunning(ctx, text) }
+                refreshStatusNotification()
             },
             onFire = {
                 if (gen != generation || !_status.value.running) return@start
@@ -186,7 +192,7 @@ object ClickEngine {
         // Stop-after is measured from the first gesture, not from the countdown.
         startElapsed = SystemClock.elapsedRealtime()
         publishUpcoming(finishedIndex = -1, cycle = 0)
-        AppStore.appContext?.let { ClickNotification.showRunning(it, _status.value.message) }
+        refreshStatusNotification()
         val arm = if (playbackFromOverlay) 160L else 0L
         if (arm > 0) main.postDelayed({ if (gen == generation && _status.value.running) tick(gen) }, arm)
         else tick(gen)
@@ -210,6 +216,8 @@ object ClickEngine {
         targetUnverifiedSaid = false
         lastNotifiedStatus = ""
         pendingDecision = null
+        playbackPointIndex = null
+        playbackPointTotal = 0
         ForegroundMonitor.clear()
         _status.update {
             it.copy(
@@ -241,7 +249,7 @@ object ClickEngine {
             } catch (_: Exception) {
             }
         }
-        AppStore.appContext?.let { ClickNotification.cancel(it) }
+        refreshStatusNotification()
     }
 
     fun toggle(fromOverlay: Boolean = false): Boolean =
@@ -272,13 +280,17 @@ object ClickEngine {
         }
         if (clear) AppStore.clearNodes()
         lastRecordStamp = SystemClock.elapsedRealtime()
+        playbackPointIndex = null
+        playbackPointTotal = 0
         _status.update { it.copy(recording = true, lastError = "", message = msg(R.string.status_recording)) }
+        refreshStatusNotification()
         return true
     }
 
     fun stopRecording() {
         if (!_status.value.recording) return
         _status.update { it.copy(recording = false, message = msg(R.string.status_record_done)) }
+        refreshStatusNotification()
     }
 
     fun toggleRecording(): Boolean {
@@ -383,6 +395,10 @@ object ClickEngine {
             is PlaybackPlan.Decision.Run -> {
                 cursor = nextCursor
                 val item = decision.item
+                val playItems = PlaybackPlan.build(AppStore.orderedNodes())
+                playbackPointTotal = playItems.size
+                val step = playItems.indexOfFirst { it.node.id == item.node.id }
+                playbackPointIndex = if (step >= 0) step + 1 else null
                 val unchecked = targetUnverifiedSaid &&
                     AppStore.targetApp.value != null &&
                     ForegroundMonitor.peek() is ForegroundSnapshot.Unknown
@@ -395,6 +411,7 @@ object ClickEngine {
                         banner = if (unchecked) msg(R.string.status_target_unchecked) else ""
                     )
                 }
+                refreshStatusNotification()
                 when (item.action) {
                     PlaybackPlan.Action.SWIPE -> {
                         val end = item.end
@@ -561,11 +578,50 @@ object ClickEngine {
 
     private fun bumpAction() {
         _status.update { it.copy(totalActions = it.totalActions + 1) }
-        val n = _status.value.totalActions
-        // Avoid notifying every tap (binder cost) — every 8th + first
-        if (n == 1 || n % 8 == 0) {
-            AppStore.appContext?.let {
-                ClickNotification.showRunning(it, msg(R.string.notif_executed, n))
+    }
+
+    /**
+     * Refresh the overlay foreground notification in place and, while a step
+     * is running, the existing playback notification. Both keep their ids.
+     * Stopping cancels the playback notification and puts the foreground
+     * notification back on the overlay idle line.
+     * Countdown and target-wait banners stay on the same notification ids.
+     */
+    fun refreshStatusNotification() {
+        val ctx = AppStore.appContext ?: return
+        val st = _status.value
+        if (st.running && st.banner.isNotBlank()) {
+            ClickNotification.showRunning(ctx, st.banner)
+            ClickNotification.updateForeground(ctx, st.banner)
+            return
+        }
+        if (st.running && st.countingDown && st.countdownSec > 0) {
+            val body = st.message.ifBlank { msg(R.string.status_countdown, st.countdownSec) }
+            ClickNotification.showRunning(ctx, body)
+            ClickNotification.updateForeground(ctx, body)
+            return
+        }
+        when (val decision = PlaybackNotificationText.decide(
+            running = st.running,
+            recording = st.recording,
+            pointIndex = playbackPointIndex,
+            pointTotal = playbackPointTotal
+        )) {
+            is PlaybackNotificationText.Decision.Point -> {
+                val body = ClickNotification.progressText(ctx, decision)
+                ClickNotification.showRunning(ctx, body)
+                ClickNotification.updateForeground(ctx, body)
+            }
+            PlaybackNotificationText.Decision.Recording,
+            PlaybackNotificationText.Decision.Idle -> {
+                val body = ClickNotification.progressText(ctx, decision)
+                ClickNotification.cancel(ctx)
+                ClickNotification.updateForeground(ctx, body)
+            }
+            PlaybackNotificationText.Decision.Pending -> {
+                val body = msg(R.string.status_running)
+                ClickNotification.showRunning(ctx, body)
+                ClickNotification.updateForeground(ctx, body)
             }
         }
     }
@@ -677,7 +733,7 @@ object ClickEngine {
     private fun notifyStatus(text: String) {
         if (text.isEmpty() || text == lastNotifiedStatus) return
         lastNotifiedStatus = text
-        AppStore.appContext?.let { ClickNotification.showRunning(it, text) }
+        refreshStatusNotification()
     }
 
     private fun setError(msg: String) {

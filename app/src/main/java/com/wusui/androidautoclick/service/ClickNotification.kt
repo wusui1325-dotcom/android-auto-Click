@@ -63,12 +63,18 @@ object ClickNotification {
             Intent(context, EngineActionReceiver::class.java).setAction(EngineActionReceiver.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val findBar = PendingIntent.getForegroundService(
+            context, 4,
+            Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_FIND_BAR),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(context, CHANNEL_OVERLAY)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle(s(context, R.string.app_name))
             .setContentText(body)
             .setContentIntent(launch)
             .addAction(0, s(context, R.string.action_stop), stop)
+            .addAction(0, s(context, R.string.action_find_bar), findBar)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -123,5 +129,32 @@ object ClickNotification {
     private fun cancelId(context: Context, id: Int) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         mgr.cancel(id)
+    }
+
+    /**
+     * Body for [PlaybackNotificationText] using the existing recording and idle
+     * lines. Point progress is the only new string.
+     */
+    fun progressText(context: Context, decision: PlaybackNotificationText.Decision): String {
+        return PlaybackNotificationText.text(
+            decision,
+            pointTemplate = s(context, R.string.notif_point_progress),
+            recordingText = s(context, R.string.status_recording),
+            idleText = s(context, R.string.notif_overlay_bar)
+        )
+    }
+
+    /**
+     * Update the overlay foreground notification in place (same id, same
+     * content intent, same Stop action). Does nothing when that service is
+     * not in the foreground, so this cannot post a second notification.
+     */
+    fun updateForeground(context: Context, text: String) {
+        if (!OverlayService.isRunning) return
+        try {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            mgr.notify(OVERLAY_NOTIFY_ID, buildOverlayKeepAlive(context, text))
+        } catch (_: Exception) {
+        }
     }
 }

@@ -18,6 +18,9 @@ data class LayoutOffset(val x: Int = 0, val y: Int = 0)
 
 data class PanelLayout(val x: Int, val y: Int, val width: Int, val maxHeight: Int)
 
+/** Screen-pixel rect. [right] and [bottom] are exclusive. */
+data class BarRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
 /** Display cutout / safe-area insets in screen pixels (all >= 0). */
 data class CutoutInsets(
     val left: Int = 0,
@@ -303,6 +306,54 @@ object OverlayGeometry {
 
     fun countPointsOutside(points: Iterable<Pair<Float, Float>>, screen: ScreenSize): Int =
         points.count { !screen.containsPoint(it.first, it.second) }
+
+    /**
+     * Frame to place the bar in when the user asks to find it.
+     * [Display.getRealSize] can still report the portrait cold-start size after
+     * the phone is already landscape. If that size is portrait and the
+     * configuration is landscape, use the configuration frame instead.
+     */
+    fun recoveryScreenSize(
+        displayW: Int,
+        displayH: Int,
+        configW: Int,
+        configH: Int,
+        configLandscape: Boolean
+    ): Pair<Int, Int> {
+        val displayPortrait = displayW > 0 && displayH > displayW
+        if (displayPortrait && configLandscape) {
+            if (configW > 0 && configH > 0 && configW >= configH) return configW to configH
+            if (configW > 0 && configH > 0) return configH to configW
+            return displayH to displayW
+        }
+        if (displayW > 0 && displayH > 0) return displayW to displayH
+        if (configW > 0 && configH > 0) return configW to configH
+        return 1 to 1
+    }
+
+    /**
+     * One-shot bar rect: centered horizontally, top edge at [statusInsetTop],
+     * and the whole [barW]×[barH] inside [recoveryScreenSize].
+     */
+    fun findBarRect(
+        displayW: Int,
+        displayH: Int,
+        configW: Int,
+        configH: Int,
+        configLandscape: Boolean,
+        barW: Int,
+        barH: Int,
+        statusInsetTop: Int
+    ): BarRect {
+        val (sw, sh) = recoveryScreenSize(displayW, displayH, configW, configH, configLandscape)
+        val w = barW.coerceAtLeast(1)
+        val h = barH.coerceAtLeast(1)
+        val maxLeft = (sw - w).coerceAtLeast(0)
+        val left = ((sw - w) / 2).coerceIn(0, maxLeft)
+        val maxTop = (sh - h).coerceAtLeast(0)
+        val top = statusInsetTop.coerceAtLeast(0).coerceAtMost(maxTop)
+        return BarRect(left, top, left + w, top + h)
+    }
 
     /**
      * Popup placement: ~82% width, preferred top at 22% of height, height capped
