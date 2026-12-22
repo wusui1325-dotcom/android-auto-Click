@@ -82,3 +82,29 @@ object SessionPlans {
     fun startChoice(sessionOpen: Boolean, nodeCount: Int): StartChoice =
         if (sessionOpen && nodeCount > 0) StartChoice.RESUME_STAGED else StartChoice.PICK_TYPE
 }
+
+/** The one permission that is blocking playback, in the order the app already requires. */
+enum class FixTarget { NONE, OVERLAY, ACCESSIBILITY, ROOT }
+
+object PermissionGap {
+    fun firstMissing(
+        overlayGranted: Boolean,
+        rootMode: Boolean,
+        accessibilityOn: Boolean,
+        rootAuthorized: Boolean
+    ): FixTarget = when (
+        SessionPlans.gate(
+            playing = false,
+            recording = false,
+            overlayGranted = overlayGranted,
+            rootMode = rootMode,
+            accessibilityOn = accessibilityOn,
+            rootAuthorized = rootAuthorized
+        )
+    ) {
+        SessionPlans.Gate.NEED_OVERLAY -> FixTarget.OVERLAY
+        SessionPlans.Gate.NEED_ACCESSIBILITY -> FixTarget.ACCESSIBILITY
+        SessionPlans.Gate.NEED_ROOT -> FixTarget.ROOT
+        else -> FixTarget.NONE
+    }
+}

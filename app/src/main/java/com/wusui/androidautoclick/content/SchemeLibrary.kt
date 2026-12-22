@@ -118,4 +118,28 @@ object SchemeLibrary {
 
     fun sortedForDisplay(schemes: Collection<Scheme>): List<Scheme> =
         schemes.sortedWith(compareByDescending<Scheme> { it.lastUsedAt }.thenBy { it.name })
+
+    /** Show search once the library is long enough that scanning the list is the slow part. */
+    const val FIND_WHEN_AT_LEAST = 5
+
+    enum class Sort { RECENT, NAME }
+
+    data class Query(val matches: List<Scheme>, val total: Int)
+
+    fun query(schemes: Collection<Scheme>, rawQuery: String, sort: Sort): Query {
+        val sorted = when (sort) {
+            Sort.RECENT -> sortedForDisplay(schemes)
+            Sort.NAME -> schemes.sortedWith(
+                compareBy<Scheme> { it.name.lowercase(java.util.Locale.ROOT) }
+                    .thenByDescending { it.lastUsedAt }
+            )
+        }
+        val needle = rawQuery.trim().lowercase(java.util.Locale.ROOT)
+        if (needle.isEmpty()) return Query(sorted, sorted.size)
+        val matches = sorted.filter { scheme ->
+            scheme.name.lowercase(java.util.Locale.ROOT).contains(needle) ||
+                scheme.note.lowercase(java.util.Locale.ROOT).contains(needle)
+        }
+        return Query(matches, sorted.size)
+    }
 }

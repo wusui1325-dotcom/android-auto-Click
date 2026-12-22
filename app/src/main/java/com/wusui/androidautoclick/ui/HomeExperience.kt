@@ -36,9 +36,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.wusui.androidautoclick.BuildConfig
 import com.wusui.androidautoclick.R
+import com.wusui.androidautoclick.content.FixTarget
+import com.wusui.androidautoclick.content.PermissionGap
 import com.wusui.androidautoclick.content.PlayRecord
 import com.wusui.androidautoclick.content.PlaybackCaps
 import com.wusui.androidautoclick.content.PlaybackFacts
+import com.wusui.androidautoclick.content.SchemeLibrary
 import com.wusui.androidautoclick.content.SessionPlans
 import com.wusui.androidautoclick.content.StarterRecipes
 import com.wusui.androidautoclick.data.AppStore
@@ -96,6 +99,17 @@ fun HomeExperience() {
         )
         "import" -> ImportPage(onBack = { page = "main" }, onDone = { flash(it, false) })
         "export" -> ExportPage(onBack = { page = "main" })
+        "log" -> RunLogPage(
+            onBack = { page = "main" },
+            onOpen = { page = "logitem"; arg = it },
+            onCleared = { flash(t(context, R.string.xp_log_cleared), false) }
+        )
+        "logitem" -> RunLogDetailPage(
+            recordId = arg,
+            onBack = { page = "log" },
+            onFlash = flash,
+            startOverlay = startStaged
+        )
         else -> HomeMain(
             notice = notice,
             noticeError = noticeError,
@@ -104,6 +118,7 @@ fun HomeExperience() {
             onOpenScheme = { schemeBanner = ""; page = "scheme"; arg = it },
             onImport = { page = "import" },
             onExport = { page = "export" },
+            onOpenLog = { page = "log"; arg = "" },
             onStartFresh = startFresh,
             onStartStaged = startStaged,
             onNotice = flash
@@ -132,6 +147,7 @@ private fun HomeMain(
     onOpenScheme: (String) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
+    onOpenLog: () -> Unit,
     onStartFresh: (String) -> Unit,
     onStartStaged: () -> Unit,
     onNotice: (String, Boolean) -> Unit
@@ -214,14 +230,17 @@ private fun HomeMain(
             Spacer(Modifier.height(16.dp))
         }
 
+        RecoveryCard(
+            perms = perms,
+            rootMode = clickBackend == ClickBackend.ROOT,
+            rootAuthorized = rootStatus == RootStatus.AUTHORIZED,
+            rootBusy = rootBusy
+        )
         PrepSection(
             perms = perms,
             rootMode = clickBackend == ClickBackend.ROOT,
             rootAuthorized = rootStatus == RootStatus.AUTHORIZED,
-            hasPlaced = schemes.isNotEmpty() || playLog.isNotEmpty() || staged,
-            onOverlay = { PermissionHelper.openOverlaySettings(context) },
-            onAccessibility = { PermissionHelper.openAccessibilitySettings(context) },
-            onRoot = { RootClickBackend.requestAccess(context) }
+            hasPlaced = schemes.isNotEmpty() || playLog.isNotEmpty() || staged
         )
         Spacer(Modifier.height(16.dp))
 
@@ -297,7 +316,7 @@ private fun HomeMain(
             onNotice(t(context, R.string.xp_cap_set, t(context, spanRes(ms), *spanArgs(ms))), false)
         }
         Spacer(Modifier.height(16.dp))
-        LogSection(playLog, onNotice)
+        LogSection(playLog, onOpenLog)
         Spacer(Modifier.height(16.dp))
 
         SectionLabel(stringResource(R.string.section_language))
@@ -380,13 +399,16 @@ private fun HomeMain(
                     showArrow = true,
                     onClick = {
                         if (!ready) {
-                            when {
-                                !perms.overlay -> PermissionHelper.openOverlaySettings(context)
-                                clickBackend == ClickBackend.ACCESSIBILITY && !perms.accessibility ->
-                                    PermissionHelper.openAccessibilitySettings(context)
-                                clickBackend == ClickBackend.ROOT && rootStatus != RootStatus.AUTHORIZED && !rootBusy ->
-                                    RootClickBackend.requestAccess(context)
-                            }
+                            openMissing(
+                                context,
+                                PermissionGap.firstMissing(
+                                    overlayGranted = perms.overlay,
+                                    rootMode = clickBackend == ClickBackend.ROOT,
+                                    accessibilityOn = perms.accessibility,
+                                    rootAuthorized = rootStatus == RootStatus.AUTHORIZED
+                                ),
+                                rootBusy
+                            )
                             return@SettingsRow
                         }
                         if (staged) onStartStaged() else pickType = true
@@ -460,22 +482,17 @@ private fun PrepSection(
     perms: PermSnapshot,
     rootMode: Boolean,
     rootAuthorized: Boolean,
-    hasPlaced: Boolean,
-    onOverlay: () -> Unit,
-    onAccessibility: () -> Unit,
-    onRoot: () -> Unit
+    hasPlaced: Boolean
 ) {
     val methodDone = if (rootMode) rootAuthorized else perms.accessibility
     val ready = perms.overlay && methodDone
     SectionLabel(if (ready) stringResource(R.string.xp_prep_ready) else stringResource(R.string.xp_section_prep))
-    Intro(stringResource(R.string.xp_prep_intro))
+    Intro(if (ready) stringResource(R.string.xp_prep_intro) else stringResource(R.string.xp_prep_status))
     SettingsCard {
         SettingsRow(
             title = stringResource(R.string.xp_prep_overlay),
             subtitle = if (perms.overlay) stringResource(R.string.xp_prep_overlay_ok) else stringResource(R.string.xp_prep_overlay_need),
-            trailing = if (perms.overlay) "✓" else stringResource(R.string.xp_prep_go),
-            showArrow = !perms.overlay,
-            onClick = { if (!perms.overlay) onOverlay() }
+            trailing = if (perms.overlay) "✓" else ""
         )
         val methodSub = when {
             rootMode && rootAuthorized -> stringResource(R.string.xp_prep_root_ok)
@@ -486,13 +503,7 @@ private fun PrepSection(
         SettingsRow(
             title = stringResource(R.string.xp_prep_method),
             subtitle = methodSub,
-            trailing = if (methodDone) "✓" else stringResource(R.string.xp_prep_go),
-            showArrow = !methodDone,
-            onClick = {
-                if (!methodDone) {
-                    if (rootMode) onRoot() else onAccessibility()
-                }
-            }
+            trailing = if (methodDone) "✓" else ""
         )
         SettingsRow(
             title = stringResource(R.string.xp_prep_place),
@@ -528,6 +539,15 @@ private fun LibrarySection(
     onExport: () -> Unit
 ) {
     val now = System.currentTimeMillis()
+    val finding = schemes.size >= SchemeLibrary.FIND_WHEN_AT_LEAST
+    var query by rememberSaveable { mutableStateOf("") }
+    var sortRecent by rememberSaveable { mutableStateOf(true) }
+    val sort = if (sortRecent) SchemeLibrary.Sort.RECENT else SchemeLibrary.Sort.NAME
+    val result = if (finding) {
+        SchemeLibrary.query(schemes, query, sort)
+    } else {
+        SchemeLibrary.Query(SchemeLibrary.sortedForDisplay(schemes), schemes.size)
+    }
     SectionLabel(stringResource(R.string.xp_section_library))
     Intro(stringResource(R.string.xp_library_intro))
     SettingsCard {
@@ -546,32 +566,43 @@ private fun LibrarySection(
             showArrow = true,
             onClick = onExport
         )
-        if (schemes.isEmpty()) {
+        if (finding) {
+            LineField(query, { query = it }, stringResource(R.string.xp_search_hint))
             SettingsRow(
+                title = stringResource(R.string.xp_sort_row),
+                subtitle = if (sortRecent) {
+                    stringResource(R.string.xp_sort_recent)
+                } else {
+                    stringResource(R.string.xp_sort_name)
+                },
+                trailing = if (sortRecent) {
+                    stringResource(R.string.xp_sort_to_name)
+                } else {
+                    stringResource(R.string.xp_sort_to_recent)
+                },
+                showArrow = true,
+                onClick = { sortRecent = !sortRecent }
+            )
+        }
+        when {
+            schemes.isEmpty() -> SettingsRow(
                 title = stringResource(R.string.xp_library_empty_title),
                 subtitle = stringResource(R.string.xp_library_empty_body)
             )
-        } else {
-            schemes.forEach { scheme ->
-                val used = if (scheme.lastUsedAt <= 0L) {
-                    stringResource(R.string.xp_scheme_unused)
-                } else {
-                    whenLabel(scheme.lastUsedAt, now)
-                }
-                val meta = stringResource(
-                    R.string.xp_scheme_meta,
-                    stringResource(scheme.type.labelRes()),
-                    scheme.nodes.size
-                )
-                val note = scheme.note.lineSequence().firstOrNull().orEmpty().take(36)
+            finding && query.trim().isNotEmpty() && result.matches.isNotEmpty() -> {
                 SettingsRow(
-                    title = scheme.name,
-                    subtitle = if (note.isBlank()) "$meta · $used" else "$meta · $used\n$note",
-                    trailing = if (scheme.name == activeName) stringResource(R.string.xp_scheme_in_use) else "",
-                    showArrow = true,
-                    onClick = { onOpen(scheme.name) }
+                    title = stringResource(R.string.xp_search_count, result.matches.size, result.total)
                 )
+                result.matches.forEach { scheme -> schemeRow(scheme, activeName, now, onOpen) }
             }
+            result.matches.isEmpty() -> {
+                SettingsRow(
+                    title = stringResource(R.string.xp_search_none, query.trim()),
+                    subtitle = stringResource(R.string.xp_search_none_sub)
+                )
+                PaddedAction(stringResource(R.string.xp_search_clear)) { query = "" }
+            }
+            else -> result.matches.forEach { scheme -> schemeRow(scheme, activeName, now, onOpen) }
         }
     }
 }
@@ -623,69 +654,106 @@ private fun spanArgs(ms: Long): Array<Any> = when (val words = com.wusui.android
 }
 
 @Composable
-private fun LogSection(records: List<PlayRecord>, onNotice: (String, Boolean) -> Unit) {
-    val context = LocalContext.current
+private fun schemeRow(
+    scheme: com.wusui.androidautoclick.engine.Scheme,
+    activeName: String,
+    now: Long,
+    onOpen: (String) -> Unit
+) {
+    val used = if (scheme.lastUsedAt <= 0L) {
+        stringResource(R.string.xp_scheme_unused)
+    } else {
+        whenLabel(scheme.lastUsedAt, now)
+    }
+    val meta = stringResource(
+        R.string.xp_scheme_meta,
+        stringResource(scheme.type.labelRes()),
+        scheme.nodes.size
+    )
+    val note = scheme.note.lineSequence().firstOrNull().orEmpty().take(36)
+    SettingsRow(
+        title = scheme.name,
+        subtitle = if (note.isBlank()) "$meta · $used" else "$meta · $used\n$note",
+        trailing = if (scheme.name == activeName) stringResource(R.string.xp_scheme_in_use) else "",
+        showArrow = true,
+        onClick = { onOpen(scheme.name) }
+    )
+}
+
+@Composable
+private fun LogSection(records: List<PlayRecord>, onOpen: () -> Unit) {
     val now = System.currentTimeMillis()
-    var confirm by rememberSaveable { mutableStateOf(false) }
+    val latest = records.firstOrNull()
     SectionLabel(stringResource(R.string.xp_section_log))
     SettingsCard {
-        if (records.isEmpty()) {
+        if (latest == null) {
             SettingsRow(
                 title = stringResource(R.string.xp_log_empty_title),
-                subtitle = stringResource(R.string.xp_log_empty_body)
+                subtitle = stringResource(R.string.xp_log_empty_body),
+                trailing = stringResource(R.string.xp_open),
+                showArrow = true,
+                onClick = onOpen
             )
-            SettingsRow(title = stringResource(R.string.xp_log_clear_empty))
         } else {
-            records.take(8).forEach { record ->
-                SettingsRow(
-                    title = record.label.ifBlank { stringResource(R.string.xp_log_unnamed) },
-                    subtitle = logSubtitle(record, now)
-                )
-            }
-            if (!confirm) {
-                SettingsRow(
-                    title = stringResource(R.string.xp_log_clear),
-                    showArrow = true,
-                    onClick = { confirm = true }
-                )
-            } else {
-                SettingsRow(title = stringResource(R.string.xp_log_confirm))
-                PaddedAction(stringResource(R.string.xp_log_yes), danger = true) {
-                    AppStore.clearPlayLog()
-                    confirm = false
-                    onNotice(t(context, R.string.xp_log_cleared), false)
-                }
-                PaddedAction(stringResource(R.string.cancel)) { confirm = false }
-            }
+            val view = PlaybackFacts.viewOf(latest)
+            SettingsRow(
+                title = latest.label.ifBlank { stringResource(R.string.xp_log_unnamed) },
+                subtitle = stringResource(
+                    R.string.xp_log_line,
+                    whenLabel(latest.endedAtEpochMs, now),
+                    stringResource(R.string.xp_log_actions, view.actions),
+                    stopReasonText(view)
+                ),
+                trailing = stringResource(R.string.xp_log_open_count, records.size),
+                showArrow = true,
+                onClick = onOpen
+            )
         }
     }
 }
 
 @Composable
-private fun logSubtitle(record: PlayRecord, now: Long): String {
-    val view = PlaybackFacts.viewOf(record)
-    val reason = when (view.kind) {
-        PlaybackFacts.Kind.USER_STOP -> stringResource(R.string.xp_log_user, view.cycle)
-        PlaybackFacts.Kind.CYCLES_DONE -> stringResource(R.string.xp_log_cycles, view.cycle)
-        PlaybackFacts.Kind.TIME_UP -> stringResource(R.string.xp_log_time, view.cycle)
-        PlaybackFacts.Kind.FAILED -> if (view.error.isBlank()) {
-            stringResource(R.string.xp_log_error_plain)
-        } else {
-            stringResource(R.string.xp_log_error, view.error)
-        }
-        PlaybackFacts.Kind.CLEARED -> stringResource(R.string.xp_log_cleared_run)
-    }
-    val backend = if (record.backend == PlayRecord.BACKEND_ROOT) {
-        stringResource(R.string.xp_backend_root)
-    } else {
-        stringResource(R.string.xp_backend_a11y)
-    }
-    return stringResource(
-        R.string.xp_log_line,
-        whenLabel(record.endedAtEpochMs, now),
-        stringResource(R.string.xp_log_actions, view.actions),
-        "$reason · $backend"
+private fun RecoveryCard(
+    perms: PermSnapshot,
+    rootMode: Boolean,
+    rootAuthorized: Boolean,
+    rootBusy: Boolean
+) {
+    val context = LocalContext.current
+    val missing = PermissionGap.firstMissing(
+        overlayGranted = perms.overlay,
+        rootMode = rootMode,
+        accessibilityOn = perms.accessibility,
+        rootAuthorized = rootAuthorized
     )
+    if (missing == FixTarget.NONE) return
+    val body = when (missing) {
+        FixTarget.OVERLAY -> stringResource(R.string.xp_fix_overlay)
+        FixTarget.ACCESSIBILITY -> stringResource(R.string.xp_fix_a11y)
+        FixTarget.ROOT -> stringResource(R.string.xp_fix_root)
+        FixTarget.NONE -> return
+    }
+    val action = if (missing == FixTarget.ROOT) {
+        stringResource(R.string.xp_fix_root_go)
+    } else {
+        stringResource(R.string.xp_fix_go)
+    }
+    SettingsCard {
+        SettingsRow(title = stringResource(R.string.xp_fix_title), subtitle = body)
+        PaddedAction(if (rootBusy && missing == FixTarget.ROOT) "…" else action) {
+            openMissing(context, missing, rootBusy)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+private fun openMissing(context: Context, target: FixTarget, rootBusy: Boolean) {
+    when (target) {
+        FixTarget.NONE -> Unit
+        FixTarget.OVERLAY -> PermissionHelper.openOverlaySettings(context)
+        FixTarget.ACCESSIBILITY -> PermissionHelper.openAccessibilitySettings(context)
+        FixTarget.ROOT -> if (!rootBusy) RootClickBackend.requestAccess(context)
+    }
 }
 
 @Composable

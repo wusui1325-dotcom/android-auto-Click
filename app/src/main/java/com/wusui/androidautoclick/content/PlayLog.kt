@@ -29,6 +29,9 @@ data class PlayRecord(
     }
 }
 
+fun elapsedMs(record: PlayRecord): Long =
+    (record.endedAtEpochMs - record.startedAtEpochMs).coerceAtLeast(0L)
+
 object PlaybackFacts {
 
     enum class Kind { USER_STOP, CYCLES_DONE, TIME_UP, FAILED, CLEARED }

@@ -423,7 +423,7 @@ internal fun SchemePage(
     }
 }
 
-private fun loadScheme(
+internal fun loadScheme(
     context: Context,
     name: String,
     perms: PermSnapshot,

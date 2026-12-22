@@ -1,5 +1,7 @@
 package com.wusui.androidautoclick.content
 
+import com.wusui.androidautoclick.content.FixTarget
+import com.wusui.androidautoclick.content.PermissionGap
 import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.Scheme
@@ -199,6 +201,57 @@ class ExperienceContentTest {
         assertEquals(800L, triple.nodes[2].intervalToNextMs)
         val sides = StarterRecipes.materialize(StarterRecipes.Id.TWO_BUTTONS, 1000, 2000)!!
         assertTrue(sides.nodes[0].x < sides.nodes[1].x)
+        val burst = StarterRecipes.materialize(StarterRecipes.Id.BURST, 1080, 2400)!!
+        val careful = StarterRecipes.materialize(StarterRecipes.Id.CAREFUL, 1080, 2400)!!
+        assertTrue(burst.nodes.single().tapDurationMs < careful.nodes.single().tapDurationMs)
+        assertTrue(burst.nodes.single().intervalToNextMs < careful.nodes.single().intervalToNextMs)
+        assertTrue(burst.params.stopAfterMs < careful.params.stopAfterMs)
+        val paging = StarterRecipes.materialize(StarterRecipes.Id.LIST_SETTLE, 1080, 2400)!!
+        assertTrue(paging.nodes[0].y > paging.nodes[1].y)
+        assertTrue(paging.params.swipeDurationMs > scroll.params.swipeDurationMs)
+        assertTrue(paging.nodes[0].intervalToNextMs > scroll.nodes[0].intervalToNextMs)
+        val checkIn = StarterRecipes.materialize(StarterRecipes.Id.CHECK_IN, 1000, 2000)!!
+        assertEquals(2, checkIn.nodes.size)
+        assertEquals(checkIn.nodes[0].x, checkIn.nodes[1].x)
+        assertEquals(checkIn.nodes[0].y, checkIn.nodes[1].y)
+        assertTrue(checkIn.nodes[0].y > 2000 * 0.65f)
+        assertTrue(checkIn.nodes[0].intervalToNextMs > checkIn.nodes[1].intervalToNextMs)
+    }
+
+    @Test
+    fun librarySearchMatchesNameAndNoteAndSorts() {
+        val daily = sampleClick("每日").copy(lastUsedAt = 5, note = "直向領取")
+        val alpha = sampleClick("Alpha").copy(lastUsedAt = 20, note = "")
+        val side = sampleClick("左右").copy(lastUsedAt = 0, note = "技能")
+        val all = listOf(daily, alpha, side)
+        val recent = SchemeLibrary.query(all, "  ", SchemeLibrary.Sort.RECENT)
+        assertEquals(listOf("Alpha", "每日", "左右"), recent.matches.map { it.name })
+        assertEquals(3, recent.total)
+        val named = SchemeLibrary.query(all, "", SchemeLibrary.Sort.NAME)
+        assertEquals(listOf("Alpha", "左右", "每日"), named.matches.map { it.name })
+        val byNote = SchemeLibrary.query(all, "領取", SchemeLibrary.Sort.NAME)
+        assertEquals(listOf("每日"), byNote.matches.map { it.name })
+        val byName = SchemeLibrary.query(all, "alp", SchemeLibrary.Sort.RECENT)
+        assertEquals(listOf("Alpha"), byName.matches.map { it.name })
+        val none = SchemeLibrary.query(all, "沒有這個", SchemeLibrary.Sort.RECENT)
+        assertTrue(none.matches.isEmpty())
+        assertEquals(3, none.total)
+    }
+
+    @Test
+    fun permissionGapFollowsOverlayThenClickMethod() {
+        assertEquals(FixTarget.OVERLAY, PermissionGap.firstMissing(false, true, false, false))
+        assertEquals(FixTarget.ROOT, PermissionGap.firstMissing(true, true, true, false))
+        assertEquals(FixTarget.ACCESSIBILITY, PermissionGap.firstMissing(true, false, false, true))
+        assertEquals(FixTarget.NONE, PermissionGap.firstMissing(true, false, true, false))
+        assertEquals(FixTarget.NONE, PermissionGap.firstMissing(true, true, false, true))
+    }
+
+    @Test
+    fun elapsedNeverGoesNegative() {
+        val record = record(StopReason.USER, 3, 1, "")
+        assertEquals(1500L, elapsedMs(record.copy(startedAtEpochMs = 1_000, endedAtEpochMs = 2_500)))
+        assertEquals(0L, elapsedMs(record.copy(startedAtEpochMs = 5_000, endedAtEpochMs = 1_000)))
     }
 
     @Test

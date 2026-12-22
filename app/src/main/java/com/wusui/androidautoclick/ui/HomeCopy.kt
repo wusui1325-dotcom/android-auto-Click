@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wusui.androidautoclick.R
+import com.wusui.androidautoclick.content.PlaybackFacts
 import com.wusui.androidautoclick.content.Placement
 import com.wusui.androidautoclick.content.SpanWords
 import com.wusui.androidautoclick.content.StarterRecipes
@@ -272,7 +273,11 @@ internal fun recipeTitleRes(id: StarterRecipes.Id): Int = when (id) {
     StarterRecipes.Id.CENTER_REPEAT -> R.string.xp_recipe_center
     StarterRecipes.Id.TWO_BUTTONS -> R.string.xp_recipe_sides
     StarterRecipes.Id.SCROLL_UP -> R.string.xp_recipe_scroll
-    StarterRecipes.Id.TRIPLE_TAP -> R.string.xp_recipe_triple
+        StarterRecipes.Id.TRIPLE_TAP -> R.string.xp_recipe_triple
+        StarterRecipes.Id.BURST -> R.string.xp_recipe_burst
+        StarterRecipes.Id.CAREFUL -> R.string.xp_recipe_careful
+        StarterRecipes.Id.LIST_SETTLE -> R.string.xp_recipe_list
+        StarterRecipes.Id.CHECK_IN -> R.string.xp_recipe_checkin
 }
 
 internal fun recipeSubRes(id: StarterRecipes.Id): Int = when (id) {
@@ -280,7 +285,28 @@ internal fun recipeSubRes(id: StarterRecipes.Id): Int = when (id) {
     StarterRecipes.Id.TWO_BUTTONS -> R.string.xp_recipe_sides_sub
     StarterRecipes.Id.SCROLL_UP -> R.string.xp_recipe_scroll_sub
     StarterRecipes.Id.TRIPLE_TAP -> R.string.xp_recipe_triple_sub
+    StarterRecipes.Id.BURST -> R.string.xp_recipe_burst_sub
+    StarterRecipes.Id.CAREFUL -> R.string.xp_recipe_careful_sub
+    StarterRecipes.Id.LIST_SETTLE -> R.string.xp_recipe_list_sub
+    StarterRecipes.Id.CHECK_IN -> R.string.xp_recipe_checkin_sub
 }
+
+@Composable
+internal fun stopReasonText(view: PlaybackFacts.View): String = when (view.kind) {
+    PlaybackFacts.Kind.USER_STOP -> stringResource(R.string.xp_log_user, view.cycle)
+    PlaybackFacts.Kind.CYCLES_DONE -> stringResource(R.string.xp_log_cycles, view.cycle)
+    PlaybackFacts.Kind.TIME_UP -> stringResource(R.string.xp_log_time, view.cycle)
+    PlaybackFacts.Kind.FAILED -> if (view.error.isBlank()) {
+        stringResource(R.string.xp_log_error_plain)
+    } else {
+        stringResource(R.string.xp_log_error, view.error)
+    }
+    PlaybackFacts.Kind.CLEARED -> stringResource(R.string.xp_log_cleared_run)
+}
+
+@Composable
+internal fun elapsedLabel(ms: Long): String =
+    if (ms < 1_000L) stringResource(R.string.xp_log_under_second) else spanLabel(ms)
 
 internal fun t(context: Context, id: Int, vararg args: Any): String =
     if (args.isEmpty()) LocaleHelper.str(context, id) else LocaleHelper.str(context, id, *args)

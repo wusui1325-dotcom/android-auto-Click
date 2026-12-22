@@ -16,7 +16,11 @@ object StarterRecipes {
         CENTER_REPEAT("center_repeat"),
         TWO_BUTTONS("two_buttons"),
         SCROLL_UP("scroll_up"),
-        TRIPLE_TAP("triple_tap");
+        TRIPLE_TAP("triple_tap"),
+        BURST("burst"),
+        CAREFUL("careful"),
+        LIST_SETTLE("list_settle"),
+        CHECK_IN("check_in");
 
         companion object {
             fun fromKey(key: String): Id? = entries.firstOrNull { it.key == key }
@@ -38,13 +42,13 @@ object StarterRecipes {
             val y = (height * yFraction).coerceIn(margin, height - 1f - margin)
             return x to y
         }
-        fun click(order: Int, x: Float, y: Float, wait: Long, taps: Int = 1) = TouchNode(
+        fun click(order: Int, x: Float, y: Float, wait: Long, taps: Int = 1, press: Long = 16L) = TouchNode(
             order = order,
             x = x,
             y = y,
             intervalToNextMs = wait,
             clickCount = taps,
-            tapDurationMs = 16L
+            tapDurationMs = press.coerceAtLeast(1L)
         )
         return when (id) {
             Id.CENTER_REPEAT -> {
@@ -100,6 +104,56 @@ object StarterRecipes {
                         click(3, x, y, wait = 800)
                     ),
                     params = limits(cycles = 15, stopMs = 40_000L)
+                )
+            }
+            Id.BURST -> {
+                val (x, y) = at(0.5f, 0.58f)
+                Draft(
+                    id = id,
+                    type = SessionType.SINGLE,
+                    nodes = listOf(click(1, x, y, wait = 40, press = 8)),
+                    params = limits(cycles = 25, stopMs = 15_000L)
+                )
+            }
+            Id.CAREFUL -> {
+                val (x, y) = at(0.5f, 0.50f)
+                Draft(
+                    id = id,
+                    type = SessionType.SINGLE,
+                    nodes = listOf(click(1, x, y, wait = 800, press = 120)),
+                    params = limits(cycles = 10, stopMs = 45_000L)
+                )
+            }
+            Id.LIST_SETTLE -> {
+                val (x1, y1) = at(0.5f, 0.78f)
+                val (x2, y2) = at(0.5f, 0.32f)
+                val group = UUID.randomUUID().toString()
+                Draft(
+                    id = id,
+                    type = SessionType.MULTI,
+                    nodes = listOf(
+                        TouchNode(
+                            order = 1, x = x1, y = y1, intervalToNextMs = 900,
+                            kind = NodeKind.DRAG_START, groupId = group, tapDurationMs = 16L
+                        ),
+                        TouchNode(
+                            order = 2, x = x2, y = y2, intervalToNextMs = 900,
+                            kind = NodeKind.DRAG_END, groupId = group, tapDurationMs = 16L
+                        )
+                    ),
+                    params = limits(cycles = 8, stopMs = 40_000L).copy(swipeDurationMs = 480L)
+                )
+            }
+            Id.CHECK_IN -> {
+                val (x, y) = at(0.5f, 0.78f)
+                Draft(
+                    id = id,
+                    type = SessionType.MULTI,
+                    nodes = listOf(
+                        click(1, x, y, wait = 1100, press = 40),
+                        click(2, x, y, wait = 700, press = 40)
+                    ),
+                    params = limits(cycles = 5, stopMs = 25_000L)
                 )
             }
         }
