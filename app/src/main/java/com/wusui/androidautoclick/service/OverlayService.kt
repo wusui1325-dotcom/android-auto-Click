@@ -40,6 +40,8 @@ import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.LayoutOffset
+import com.wusui.androidautoclick.overlay.NodePopupCoords
+import com.wusui.androidautoclick.overlay.NodePopupModel
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
@@ -389,6 +391,24 @@ class OverlayService : Service() {
     }
 
     private fun screenSize(): Pair<Int, Int> = ScreenMetrics.realSize(this)
+
+    /**
+     * Popup outside-check uses Display.getRealSize, unless that size
+     * disagrees in orientation with Configuration — then the configuration
+     * frame. Stored node pixels are not moved.
+     */
+    private fun nodePopupCoords(x: Float, y: Float): NodePopupModel {
+        val (realW, realH) = ScreenMetrics.realSize(this)
+        return NodePopupCoords.model(
+            x = x,
+            y = y,
+            realW = realW,
+            realH = realH,
+            configW = resources.displayMetrics.widthPixels,
+            configH = resources.displayMetrics.heightPixels,
+            configOrientation = resources.configuration.orientation
+        )
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -1133,6 +1153,28 @@ class OverlayService : Service() {
             s(R.string.node_interval)
         }
         showPanel(s(R.string.node_popup_title, live.order)) {
+            val coords = nodePopupCoords(live.x, live.y)
+            addView(TextView(this@OverlayService).apply {
+                text = if (coords.outside) {
+                    s(
+                        R.string.node_popup_coords_outside,
+                        NodePopupCoords.formatCoord(coords.x),
+                        NodePopupCoords.formatCoord(coords.y)
+                    )
+                } else {
+                    s(
+                        R.string.node_popup_coords,
+                        NodePopupCoords.formatCoord(coords.x),
+                        NodePopupCoords.formatCoord(coords.y)
+                    )
+                }
+                setTextColor(
+                    if (coords.outside) Color.parseColor("#FF3B30")
+                    else Color.parseColor("#1D1D1F")
+                )
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding(0, 0, 0, dp(8))
+            })
             addView(TextView(this@OverlayService).apply {
                 text = s(R.string.node_rhythm_hint)
                 setTextColor(Color.parseColor("#6E6E73"))

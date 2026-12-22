@@ -80,6 +80,8 @@
     <string name="node_rhythm_hint">實際節奏≈按下時長+此間隔；手勢必須串行，1ms 做不到「每毫秒一點」</string>
     <string name="node_tap_duration">點擊時長(ms,≥1)</string>
     <string name="node_click_count">單次點擊次數</string>
+    <string name="node_popup_coords">座標 X %1$s · Y %2$s</string>
+    <string name="node_popup_coords_outside">座標 X %1$s · Y %2$s（畫面外）</string>
     <string name="apply">套用</string>
     <string name="toast_node_updated">已更新點 %1$d</string>
 
