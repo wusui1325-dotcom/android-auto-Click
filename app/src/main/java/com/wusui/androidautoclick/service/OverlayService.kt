@@ -8,12 +8,15 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -21,6 +24,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -44,6 +48,7 @@ import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.ui.FlatIconView
+import com.wusui.androidautoclick.ui.OverlayChrome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -466,7 +471,7 @@ class OverlayService : Service() {
             "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|$vertical|$sizeIdx"
 
         val oldHost = barView
-        if (animated && oldHost != null) {
+        if (animated && oldHost != null && motionAllowed()) {
             barAnimating = true
             oldHost.animate().cancel()
             oldHost.animate()
@@ -489,12 +494,26 @@ class OverlayService : Service() {
         }
     }
 
+    private fun motionAllowed(): Boolean {
+        val scale = try {
+            Settings.Global.getFloat(
+                contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+        } catch (_: Exception) {
+            1f
+        }
+        return scale > 0f
+    }
+
     private fun mountBar(enterAnim: Boolean) {
         val st = ClickEngine.status.value
         val vertical = AppStore.barVertical.value
         val sizeIdx = AppStore.barSize.value
         val scale = when (sizeIdx) { 0 -> 0.82f; 2 -> 1.22f; else -> 1f }
         fun sdp(v: Int) = (dp(v) * scale).toInt().coerceAtLeast(1)
+        val animate = enterAnim && motionAllowed()
 
         if (!barCenterInited) {
             barCenterX = dp(12) + dp(120).toFloat()
@@ -502,124 +521,372 @@ class OverlayService : Service() {
             barCenterInited = true
         }
 
-        val row = LinearLayout(this).apply {
-            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(sdp(6), sdp(6), sdp(6), sdp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.parseColor("#F2F2F7"))
-                setStroke(dp(1), Color.parseColor("#D1D1D6"))
-            }
-            alpha = 0.96f
+        fun roundRect(color: Int): GradientDrawable = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(color)
         }
 
-        fun iconBtn(kind: FlatIconView.Kind, label: String, danger: Boolean = false, onClick: () -> Unit) {
+        fun buttonBackground(rest: Int, pressed: Int): StateListDrawable {
+            return StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), roundRect(pressed))
+                addState(intArrayOf(), roundRect(rest))
+            }
+        }
+
+        fun iconBtn(
+            kind: FlatIconView.Kind,
+            label: String,
+            primary: Boolean = false,
+            danger: Boolean = false,
+            highlighted: Boolean = false,
+            onClick: () -> Unit
+        ): LinearLayout {
+            val rest = if (highlighted) Color.parseColor("#33FF3B30") else Color.TRANSPARENT
+            val pressed = if (highlighted) Color.parseColor("#55FF3B30") else Color.parseColor("#E5E5EA")
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(sdp(8), sdp(4), sdp(8), sdp(4))
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(sdp(4), sdp(4), sdp(4), sdp(4))
+                minimumWidth = sdp(56)
+                isClickable = true
+                isFocusable = true
+                contentDescription = label
+                background = buttonBackground(rest, pressed)
                 setOnClickListener { onClick() }
             }
+            val slot = sdp(36)
             val iconSize = sdp(22)
-            col.addView(FlatIconView(this).apply {
+            val slotBox = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(slot, slot).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+            }
+            val icon = FlatIconView(this).apply {
                 this.kind = kind
-                ink = if (danger) Color.parseColor("#8A8A8E") else Color.parseColor("#1D1D1F")
-                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
-            })
+                ink = when {
+                    primary -> Color.WHITE
+                    danger -> Color.parseColor("#FF3B30")
+                    else -> Color.parseColor("#1D1D1F")
+                }
+            }
+            if (primary) {
+                val badge = FrameLayout(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#1D1D1F"))
+                    }
+                }
+                badge.addView(icon, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
+                slotBox.addView(badge, FrameLayout.LayoutParams(slot, slot, Gravity.CENTER))
+            } else {
+                slotBox.addView(icon, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
+            }
+            col.addView(slotBox)
             col.addView(TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#6E6E73"))
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, sdp(9).toFloat().coerceAtLeast(8f))
+                maxLines = 2
+                maxWidth = sdp(76)
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(if (danger) Color.parseColor("#FF3B30") else Color.parseColor("#6E6E73"))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, sdp(11).toFloat().coerceAtLeast(8f))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = sdp(2) }
             })
-            row.addView(col)
+            return col
+        }
+
+        fun vDivider(): View = View(this).apply {
+            setBackgroundColor(Color.parseColor("#D1D1D6"))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = LinearLayout.LayoutParams(dp(1), sdp(28)).apply {
+                leftMargin = sdp(6)
+                rightMargin = sdp(2)
+                gravity = Gravity.CENTER_VERTICAL
+            }
+        }
+
+        fun hDivider(widthPx: Int): View = View(this).apply {
+            setBackgroundColor(Color.parseColor("#E5E5EA"))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = LinearLayout.LayoutParams(widthPx.coerceAtLeast(1), dp(1)).apply {
+                topMargin = sdp(2)
+                bottomMargin = sdp(2)
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+        }
+
+        fun gap(px: Int): View = View(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            minimumWidth = px
+            minimumHeight = 1
+            layoutParams = LinearLayout.LayoutParams(px, 1)
+        }
+
+        fun measureWrap(v: View): Int {
+            val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+            val widthHint = if (lp != null && lp.width > 0) lp.width else 0
+            val specW = if (widthHint > 0) {
+                View.MeasureSpec.makeMeasureSpec(widthHint, View.MeasureSpec.EXACTLY)
+            } else {
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            }
+            v.measure(specW, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val margins = if (lp != null) lp.leftMargin + lp.rightMargin else 0
+            return v.measuredWidth + margins
+        }
+
+        fun hScroll(child: View, viewport: Int): View {
+            return HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                isHorizontalFadingEdgeEnabled = true
+                setFadingEdgeLength(dp(16))
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                setBackgroundColor(Color.parseColor("#F7F7F8"))
+                addView(child)
+                layoutParams = LinearLayout.LayoutParams(
+                    viewport.coerceAtLeast(1),
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
         }
 
         val type = AppStore.sessionType.value
-        iconBtn(
+        val play = iconBtn(
             if (st.running) FlatIconView.Kind.STOP else FlatIconView.Kind.PLAY,
-            if (st.running) s(R.string.action_stop) else s(R.string.action_start)
+            if (st.running) s(R.string.action_stop) else s(R.string.action_start),
+            primary = true
         ) {
             ClickEngine.toggle(fromOverlay = true)
             toastEngineError()
             rebuildBar(animated = false)
         }
+        val close = iconBtn(
+            FlatIconView.Kind.CLOSE,
+            s(R.string.action_close),
+            danger = true
+        ) { closeAll() }
 
+        val primary = mutableListOf<View>()
+        val library = mutableListOf<View>()
         if (expanded) {
             when (type) {
                 SessionType.MULTI -> {
-                    iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
+                    primary += iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
-                    iconBtn(FlatIconView.Kind.DRAG, s(R.string.action_drag)) {
+                    primary += iconBtn(FlatIconView.Kind.DRAG, s(R.string.action_drag)) {
                         val (cw, ch) = screenSize()
                         AppStore.addDragGroup(cw * 0.35f, ch / 2f, cw * 0.65f, ch / 2f)
                     }
-                    iconBtn(
+                    val deleting = AppStore.deleteMode.value
+                    primary += iconBtn(
                         FlatIconView.Kind.DELETE,
-                        if (AppStore.deleteMode.value) s(R.string.action_delete_pick) else s(R.string.action_delete),
-                        danger = AppStore.deleteMode.value
+                        if (deleting) s(R.string.action_delete_pick) else s(R.string.action_delete),
+                        danger = deleting,
+                        highlighted = deleting
                     ) {
                         AppStore.setDeleteMode(!AppStore.deleteMode.value)
-                        toast(if (AppStore.deleteMode.value) s(R.string.toast_delete_hint) else s(R.string.toast_delete_cancel))
+                        toast(
+                            if (AppStore.deleteMode.value) s(R.string.toast_delete_hint)
+                            else s(R.string.toast_delete_cancel)
+                        )
                         rebuildBar(animated = false)
                     }
                 }
                 SessionType.RECORD -> {
-                    iconBtn(
-                        if (st.recording) FlatIconView.Kind.RECORD_ON else FlatIconView.Kind.RECORD,
-                        if (st.recording) s(R.string.action_record_stop) else s(R.string.action_record)
+                    val recording = st.recording
+                    primary += iconBtn(
+                        if (recording) FlatIconView.Kind.RECORD_ON else FlatIconView.Kind.RECORD,
+                        if (recording) s(R.string.action_record_stop) else s(R.string.action_record),
+                        danger = recording,
+                        highlighted = recording
                     ) {
                         ClickEngine.toggleRecording()
                         toastEngineError()
                         rebuildBar(animated = false)
                     }
-                    iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
+                    primary += iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
                 }
-                SessionType.SINGLE -> { }
+                SessionType.SINGLE -> Unit
             }
-            iconBtn(FlatIconView.Kind.SAVE, s(R.string.action_save)) { showSaveScheme() }
-            iconBtn(FlatIconView.Kind.SCHEME, s(R.string.action_scheme)) { showUseScheme() }
-            iconBtn(FlatIconView.Kind.PARAMS, s(R.string.action_params)) { showParamsPopup() }
-            iconBtn(FlatIconView.Kind.COLLAPSE, s(R.string.action_collapse)) {
+            library += iconBtn(FlatIconView.Kind.SAVE, s(R.string.action_save)) { showSaveScheme() }
+            library += iconBtn(FlatIconView.Kind.SCHEME, s(R.string.action_scheme)) { showUseScheme() }
+            library += iconBtn(FlatIconView.Kind.PARAMS, s(R.string.action_params)) { showParamsPopup() }
+            library += iconBtn(FlatIconView.Kind.COLLAPSE, s(R.string.action_collapse)) {
                 expanded = false
                 rebuildBar(animated = true)
             }
         } else {
-            iconBtn(FlatIconView.Kind.EXPAND, s(R.string.action_expand)) {
+            primary += iconBtn(FlatIconView.Kind.EXPAND, s(R.string.action_expand)) {
                 expanded = true
                 rebuildBar(animated = true)
             }
         }
 
-        iconBtn(FlatIconView.Kind.CLOSE, s(R.string.action_close), danger = true) { closeAll() }
+        val stagger = primary + library
+        val (sw, sh) = screenSize()
+        val pad = sdp(4) * 2
+        val budgetW = OverlayChrome.contentBudget(
+            OverlayChrome.outerBudget(sw, dp(24), dp(160)),
+            pad
+        )
+        val budgetH = OverlayChrome.contentBudget(
+            OverlayChrome.outerBudget(sh, dp(24), dp(160)),
+            pad
+        )
 
-        // Soft stagger: mid buttons start slightly transparent (expand feel)
-        if (enterAnim && expanded && row.childCount > 2) {
-            for (i in 1 until row.childCount - 1) {
-                row.getChildAt(i).alpha = 0f
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(sdp(4), sdp(4), sdp(4), sdp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor("#F7F7F8"))
+                setStroke(dp(1), Color.parseColor("#D1D1D6"))
             }
+            clipToOutline = true
         }
 
-        val content: View = when {
-            expanded && vertical -> ScrollView(this).apply {
-                isVerticalScrollBarEnabled = false
-                addView(row)
+        if (!vertical) {
+            val divider = vDivider()
+            val groupGap = if (primary.isNotEmpty() && library.isNotEmpty()) gap(sdp(8)) else null
+            var singleW = measureWrap(play) + measureWrap(close) + measureWrap(divider)
+            primary.forEach { singleW += measureWrap(it) }
+            library.forEach { singleW += measureWrap(it) }
+            if (groupGap != null) singleW += measureWrap(groupGap)
+
+            if (OverlayChrome.fits(singleW, budgetW)) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(play)
+                primary.forEach { row.addView(it) }
+                if (groupGap != null) row.addView(groupGap)
+                library.forEach { row.addView(it) }
+                row.addView(divider)
+                row.addView(close)
+                shell.addView(row)
+            } else {
+                val tools = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                primary.forEach { tools.addView(it) }
+                val toolsW = if (primary.isEmpty()) 0 else measureWrap(tools)
+                val divW = measureWrap(divider)
+                val pinned = measureWrap(play) + divW + measureWrap(close)
+                val toolViewport = OverlayChrome.scrollBudget(budgetW, pinned, dp(48))
+                val toolsFit = primary.isNotEmpty() && OverlayChrome.fits(pinned + toolsW, budgetW)
+                val toolsView: View? = when {
+                    primary.isEmpty() -> null
+                    toolsFit -> tools
+                    else -> hScroll(tools, toolViewport)
+                }
+                val top = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(play)
+                    if (toolsView != null) addView(toolsView)
+                    addView(View(this@OverlayService).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
+                    })
+                    addView(divider)
+                    addView(close)
+                }
+                val visibleToolsW = when {
+                    toolsView == null -> 0
+                    toolsFit -> toolsW
+                    else -> toolViewport
+                }
+                val bottom = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                library.forEach { bottom.addView(it) }
+                val bottomW = if (library.isEmpty()) 0 else measureWrap(bottom)
+                val bandW = maxOf(pinned + visibleToolsW, bottomW).coerceAtMost(budgetW).coerceAtLeast(1)
+                top.layoutParams = LinearLayout.LayoutParams(
+                    bandW,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                shell.addView(top)
+                if (library.isNotEmpty()) {
+                    shell.addView(hDivider(bandW))
+                    if (OverlayChrome.fits(bottomW, bandW)) {
+                        bottom.layoutParams = LinearLayout.LayoutParams(
+                            bandW,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
+                        shell.addView(bottom)
+                    } else {
+                        shell.addView(hScroll(bottom, bandW))
+                    }
+                }
             }
-            expanded && !vertical -> HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row)
+        } else {
+            val middle = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
             }
-            else -> row
+            primary.forEach { middle.addView(it) }
+            if (library.isNotEmpty()) {
+                val w = maxOf(
+                    measureWrap(play),
+                    if (primary.isEmpty()) 0 else primary.maxOf { measureWrap(it) },
+                    library.maxOf { measureWrap(it) }
+                )
+                middle.addView(hDivider(w))
+                library.forEach { middle.addView(it) }
+            }
+            middle.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            fun measuredHeight(v: View): Int {
+                v.measure(
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                return v.measuredHeight
+            }
+            val chrome = measuredHeight(play) + measuredHeight(close) + sdp(10)
+            shell.addView(play)
+            if (middle.childCount == 0 || OverlayChrome.fits(middle.measuredHeight + chrome, budgetH)) {
+                shell.addView(middle)
+            } else {
+                val viewport = OverlayChrome.scrollBudget(budgetH, chrome, dp(48))
+                shell.addView(ScrollView(this).apply {
+                    isVerticalFadingEdgeEnabled = true
+                    setFadingEdgeLength(dp(16))
+                    isVerticalScrollBarEnabled = true
+                    overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                    setBackgroundColor(Color.parseColor("#F7F7F8"))
+                    addView(middle)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        viewport
+                    ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+                })
+            }
+            shell.addView(hDivider(maxOf(measureWrap(play), measureWrap(close), dp(36))))
+            shell.addView(close)
         }
 
-        val host = DragShell(this).apply { addView(content) }
+        if (animate && expanded && stagger.isNotEmpty()) {
+            stagger.forEach { it.alpha = 0f }
+        }
 
+        val host = DragShell(this).apply { addView(shell) }
         val lp = baseLp(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT
@@ -629,7 +896,7 @@ class OverlayService : Service() {
         }
         wireBarDrag(host, lp)
         try {
-            if (enterAnim) {
+            if (animate) {
                 host.alpha = 0f
                 host.scaleX = if (vertical) 1f else 0.94f
                 host.scaleY = if (vertical) 0.94f else 1f
@@ -638,10 +905,13 @@ class OverlayService : Service() {
             barView = host
             barParams = lp
             host.post {
-                if (host.width > 0) { barW = host.width; barH = host.height }
+                if (host.width > 0) {
+                    barW = host.width
+                    barH = host.height
+                }
                 applyBarCenter(host, lp)
                 calibrateFrom(host, lp)
-                if (enterAnim) {
+                if (animate) {
                     host.animate().cancel()
                     host.animate()
                         .alpha(1f)
@@ -651,13 +921,10 @@ class OverlayService : Service() {
                         .setInterpolator(DecelerateInterpolator())
                         .withEndAction {
                             barAnimating = false
-                            // Stagger mid buttons in
                             if (expanded) {
-                                val r = row
-                                for (i in 1 until r.childCount - 1) {
-                                    val c = r.getChildAt(i)
-                                    c.animate().cancel()
-                                    c.animate()
+                                stagger.forEachIndexed { i, child ->
+                                    child.animate().cancel()
+                                    child.animate()
                                         .alpha(1f)
                                         .setStartDelay((i * 18L).coerceAtMost(90L))
                                         .setDuration(140L)
@@ -668,6 +935,7 @@ class OverlayService : Service() {
                         }
                         .start()
                 } else {
+                    stagger.forEach { it.alpha = 1f }
                     barAnimating = false
                 }
             }
@@ -675,6 +943,7 @@ class OverlayService : Service() {
             barAnimating = false
         }
     }
+
 
     private fun updatePlayGlyph() {
         rebuildBarIfNeeded()
@@ -707,6 +976,8 @@ class OverlayService : Service() {
     /**
      * Intercepts MOVE past slop so clickable icons cannot eat the drag gesture
      * (ViewGroup OnTouchListener is too late — kids receive DOWN first).
+     * A scrollable descendant that can still move on that axis keeps the gesture,
+     * so overflow tools stay reachable. Play, Close, and the padding still drag the bar.
      */
     private class DragShell(context: android.content.Context) : FrameLayout(context) {
         var onDrag: ((dx: Float, dy: Float) -> Unit)? = null
@@ -717,6 +988,7 @@ class OverlayService : Service() {
         private var downRawX = 0f
         private var downRawY = 0f
         private var dragging = false
+        private var yieldedToScroll = false
 
         init {
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
@@ -728,14 +1000,20 @@ class OverlayService : Service() {
                     downRawX = ev.rawX
                     downRawY = ev.rawY
                     dragging = false
+                    yieldedToScroll = false
                     captureDownCenter?.invoke()
                     return false
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (yieldedToScroll) return false
                     if (!dragging) {
                         val dx = ev.rawX - downRawX
                         val dy = ev.rawY - downRawY
                         if (abs(dx) > slop || abs(dy) > slop) {
+                            if (descendantCanScroll(this, ev.x, ev.y, dx, dy)) {
+                                yieldedToScroll = true
+                                return false
+                            }
                             dragging = true
                             parent?.requestDisallowInterceptTouchEvent(true)
                             return true
@@ -746,7 +1024,32 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val was = dragging
                     dragging = false
+                    yieldedToScroll = false
                     return was
+                }
+            }
+            return false
+        }
+
+        /** True when the finger is on a scroller that can still move along [dx]/[dy]. */
+        private fun descendantCanScroll(root: View, localX: Float, localY: Float, dx: Float, dy: Float): Boolean {
+            if (root is HorizontalScrollView && abs(dx) >= abs(dy)) {
+                return root.canScrollHorizontally(if (dx > 0) -1 else 1)
+            }
+            if (root is ScrollView && abs(dy) >= abs(dx)) {
+                return root.canScrollVertically(if (dy > 0) -1 else 1)
+            }
+            if (root is ViewGroup) {
+                for (i in root.childCount - 1 downTo 0) {
+                    val child = root.getChildAt(i)
+                    if (child.visibility != View.VISIBLE) continue
+                    val left = child.left.toFloat()
+                    val top = child.top.toFloat()
+                    if (localX >= left && localX < left + child.width &&
+                        localY >= top && localY < top + child.height
+                    ) {
+                        if (descendantCanScroll(child, localX - left, localY - top, dx, dy)) return true
+                    }
                 }
             }
             return false
@@ -829,36 +1132,37 @@ class OverlayService : Service() {
     }
 
     private fun addMarker(node: TouchNode) {
-        val size = dp(44)
+        val size = dp(48)
         val deleteMode = AppStore.deleteMode.value
         val locked = ClickEngine.status.value.running && !deleteMode
+        val label = when (node.kind) {
+            NodeKind.DRAG_START -> "↑${node.order}"
+            NodeKind.DRAG_END -> "↓${node.order}"
+            else -> "${node.order}"
+        }
 
         val wrap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (deleteMode) Color.parseColor("#33FF3B30") else Color.TRANSPARENT)
-                setStroke(dp(3), if (deleteMode) Color.parseColor("#FF3B30") else Color.WHITE)
+                setColor(if (deleteMode) Color.parseColor("#FFF1F0") else Color.parseColor("#F7F7F8"))
+                setStroke(dp(2), if (deleteMode) Color.parseColor("#FF3B30") else Color.parseColor("#1D1D1F"))
             }
             alpha = MARKER_ALPHA
             addView(TextView(this@OverlayService).apply {
-                layoutParams = FrameLayout.LayoutParams(size - dp(6), size - dp(6)).apply {
-                    gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                ).apply {
+                    val inset = dp(6)
+                    setMargins(inset, inset, inset, inset)
                 }
                 gravity = Gravity.CENTER
-                text = when (node.kind) {
-                    NodeKind.DRAG_START -> "↑${node.order}"
-                    NodeKind.DRAG_END -> "↓${node.order}"
-                    else -> "${node.order}"
-                }
+                text = label
                 setTextColor(Color.parseColor("#FF3B30"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, OverlayChrome.markerLabelSp(label.length))
                 typeface = Typeface.DEFAULT_BOLD
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.TRANSPARENT)
-                    setStroke(dp(2), if (deleteMode) Color.parseColor("#FF3B30") else Color.BLACK)
-                }
+                includeFontPadding = false
             })
         }
 
@@ -1030,44 +1334,241 @@ class OverlayService : Service() {
         popupView = null
     }
 
-    private fun showPanel(title: String, build: LinearLayout.() -> Unit) {
-        dismissPopup()
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(Color.parseColor("#F2F2F7"))
-                setStroke(dp(1), Color.parseColor("#D1D1D6"))
-            }
+    private enum class PanelAction { Primary, Danger, Quiet }
+
+    private fun panelButton(label: String, kind: PanelAction, onClick: () -> Unit): TextView {
+        fun fill(color: Int) = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(color)
         }
-        card.addView(TextView(this).apply {
+        val rest = when (kind) {
+            PanelAction.Primary -> Color.parseColor("#1D1D1F")
+            PanelAction.Danger -> Color.parseColor("#FFF1F0")
+            PanelAction.Quiet -> Color.parseColor("#E5E5EA")
+        }
+        val pressed = when (kind) {
+            PanelAction.Primary -> Color.parseColor("#3A3A3C")
+            PanelAction.Danger -> Color.parseColor("#FFD6D3")
+            PanelAction.Quiet -> Color.parseColor("#D1D1D6")
+        }
+        return TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(12), 0, dp(12), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kind == PanelAction.Quiet) 15f else 16f)
+            typeface = if (kind == PanelAction.Quiet) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
+            setTextColor(
+                when (kind) {
+                    PanelAction.Primary -> Color.WHITE
+                    PanelAction.Danger -> Color.parseColor("#FF3B30")
+                    PanelAction.Quiet -> Color.parseColor("#1D1D1F")
+                }
+            )
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), fill(pressed))
+                addState(intArrayOf(), fill(rest))
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+    }
+
+    private fun hintText(message: String): TextView = TextView(this).apply {
+        text = message
+        setTextColor(Color.parseColor("#6E6E73"))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setLineSpacing(dp(3).toFloat(), 1f)
+        setPadding(0, dp(2), 0, dp(8))
+    }
+
+    private fun hairline(): View = View(this).apply {
+        setBackgroundColor(Color.parseColor("#E5E5EA"))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+    }
+
+    private fun fieldRow(label: String, value: String, numeric: Boolean = true): Pair<LinearLayout, EditText> {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        col.addView(TextView(this).apply {
+            text = label
+            setTextColor(Color.parseColor("#6E6E73"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
+        val et = EditText(this).apply {
+            setText(value)
+            inputType = if (numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setHintTextColor(Color.parseColor("#8E8E93"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            minHeight = dp(44)
+            minimumWidth = 0
+            minWidth = 0
+            isSingleLine = true
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#E5E5EA"))
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        col.addView(
+            et,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        )
+        return col to et
+    }
+
+    private fun textField(value: String, hint: String): EditText {
+        return EditText(this).apply {
+            setText(value)
+            this.hint = hint
+            inputType = InputType.TYPE_CLASS_TEXT
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setHintTextColor(Color.parseColor("#8E8E93"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            minHeight = dp(44)
+            minimumWidth = 0
+            minWidth = 0
+            isSingleLine = true
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#E5E5EA"))
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+    }
+
+    private fun switchRow(
+        labelFor: (Boolean) -> String,
+        initial: Boolean,
+        onChange: (Boolean) -> Unit
+    ): LinearLayout {
+        var on = initial
+        val label = TextView(this).apply {
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            text = labelFor(on)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val track = FrameLayout(this)
+        fun render() {
+            label.text = labelFor(on)
+            track.background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                if (on) {
+                    setColor(Color.parseColor("#1D1D1F"))
+                } else {
+                    setColor(Color.parseColor("#E5E5EA"))
+                    setStroke(dp(1), Color.parseColor("#C7C7CC"))
+                }
+            }
+            track.removeAllViews()
+            val knob = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                    setStroke(dp(1), Color.parseColor("#D1D1D6"))
+                }
+            }
+            val pad = dp(3)
+            track.addView(knob, FrameLayout.LayoutParams(dp(22), dp(22)).apply {
+                gravity = Gravity.CENTER_VERTICAL or if (on) Gravity.END else Gravity.START
+                if (on) marginEnd = pad else marginStart = pad
+            })
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setPadding(0, dp(8), 0, dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            isClickable = true
+            isFocusable = true
+            contentDescription = labelFor(initial)
+            setOnClickListener {
+                on = !on
+                contentDescription = labelFor(on)
+                render()
+                onChange(on)
+            }
+            addView(label)
+            addView(track, LinearLayout.LayoutParams(dp(46), dp(28)).apply { marginStart = dp(12) })
+            render()
+        }
+    }
+
+    private fun showPanel(
+        title: String,
+        body: LinearLayout.() -> Unit,
+        footer: (LinearLayout.() -> Unit)? = null
+    ) {
+        dismissPopup()
+        val (sw, sh) = screenSize()
+        val layout = OverlayGeometry.panelLayout(sw, sh, minMargin = dp(16))
+        val width = OverlayChrome.cappedWidth(layout.width, dp(440))
+        val x = OverlayChrome.centeredX(layout.x, layout.width, width)
+
+        val header = TextView(this).apply {
             text = title
             setTextColor(Color.parseColor("#1D1D1F"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, 0, dp(10))
-        })
-        card.build()
-        card.addView(TextView(this).apply {
-            text = s(R.string.action_close)
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#6E6E73"))
-            setPadding(0, dp(14), 0, 0)
-            setOnClickListener { dismissPopup() }
-        })
-        val (sw, sh) = screenSize()
-        val layout = OverlayGeometry.panelLayout(sw, sh, minMargin = dp(8))
-        card.measure(
-            View.MeasureSpec.makeMeasureSpec(layout.width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(layout.maxHeight, View.MeasureSpec.AT_MOST)
-        )
-        val contentHeight = card.measuredHeight.coerceAtLeast(1).coerceAtMost(layout.maxHeight)
-        val inner: View = if (card.measuredHeight > layout.maxHeight) {
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+        }
+        val bodyCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+            body()
+        }
+        val footerCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(12))
+            footer?.invoke(this)
+            addView(panelButton(s(R.string.action_close), PanelAction.Quiet) { dismissPopup() })
+        }
+
+        val wSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        val hUnspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        header.measure(wSpec, hUnspec)
+        footerCol.measure(wSpec, hUnspec)
+        val chrome = header.measuredHeight + footerCol.measuredHeight + dp(1) * 2
+        val bodyMax = OverlayChrome.bodyViewport(layout.maxHeight, chrome, dp(48))
+        bodyCol.measure(wSpec, hUnspec)
+        val desiredH = bodyCol.measuredHeight
+        val bodyH = desiredH.coerceAtMost(bodyMax).coerceAtLeast(1)
+        val bodyView: View = if (desiredH > bodyMax) {
             ScrollView(this).apply {
                 isVerticalScrollBarEnabled = true
+                isVerticalFadingEdgeEnabled = true
+                setFadingEdgeLength(dp(12))
                 addView(
-                    card,
+                    bodyCol,
                     FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.WRAP_CONTENT
@@ -1075,20 +1576,53 @@ class OverlayService : Service() {
                 )
             }
         } else {
-            card
+            bodyCol
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#D1D1D6"))
+            }
+            clipToOutline = true
+            addView(
+                header,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, header.measuredHeight)
+            )
+            addView(hairline())
+            addView(bodyView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, bodyH))
+            addView(hairline())
+            addView(
+                footerCol,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        val limit = layout.maxHeight.coerceAtMost((sh - dp(16)).coerceAtLeast(1))
+        val windowHeight = (chrome + bodyH).coerceAtMost(limit).coerceAtLeast(1)
+        val maxY = (sh - windowHeight).coerceAtLeast(0)
+        val y = if (windowHeight < sh / 2) {
+            ((sh - windowHeight) / 2).coerceIn(0, maxY)
+        } else {
+            layout.y.coerceIn(0, maxY)
         }
         val host = PopupHost(this) { dismissPopup() }.apply {
             addView(
-                inner,
+                card,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 )
             )
         }
-        val lp = baseLp(layout.width, contentHeight, focusable = true, watchOutside = true).apply {
-            x = layout.x
-            y = layout.y
+        val lp = baseLp(width, windowHeight, focusable = true, watchOutside = true).apply {
+            this.x = x.coerceAtLeast(0)
+            this.y = y
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
         }
         try {
             windowManager.addView(host, lp)
@@ -1096,31 +1630,6 @@ class OverlayService : Service() {
         } catch (_: Exception) {
             toast(s(R.string.toast_popup_fail, title))
         }
-    }
-
-    private fun fieldRow(label: String, value: String): Pair<LinearLayout, EditText> {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        row.addView(TextView(this).apply {
-            text = label
-            setTextColor(Color.parseColor("#1D1D1F"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val et = EditText(this).apply {
-            setText(value)
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setTextColor(Color.parseColor("#1D1D1F"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setBackgroundColor(Color.parseColor("#E5E5EA"))
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            minWidth = dp(88)
-        }
-        row.addView(et)
-        return row to et
     }
 
     private fun showNodePopup(node: TouchNode) {
@@ -1132,27 +1641,19 @@ class OverlayService : Service() {
         } else {
             s(R.string.node_interval)
         }
-        showPanel(s(R.string.node_popup_title, live.order)) {
-            addView(TextView(this@OverlayService).apply {
-                text = s(R.string.node_rhythm_hint)
-                setTextColor(Color.parseColor("#6E6E73"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setPadding(0, 0, 0, dp(6))
-            })
-            val (r1, etInterval) = fieldRow(intervalLabel, live.intervalToNextMs.toString())
-            addView(r1)
-            val (rTap, etTap) = fieldRow(s(R.string.node_tap_duration), live.tapDurationMs.toString())
-            if (live.kind == NodeKind.CLICK) addView(rTap)
-            val (r2, etClicks) = fieldRow(s(R.string.node_click_count), live.clickCount.toString())
-            if (live.kind == NodeKind.CLICK) addView(r2)
-            addView(TextView(this@OverlayService).apply {
-                text = s(R.string.apply)
-                gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#1D1D1F"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(12), 0, 0)
-                setOnClickListener {
+        val (r1, etInterval) = fieldRow(intervalLabel, live.intervalToNextMs.toString())
+        val (rTap, etTap) = fieldRow(s(R.string.node_tap_duration), live.tapDurationMs.toString())
+        val (r2, etClicks) = fieldRow(s(R.string.node_click_count), live.clickCount.toString())
+        showPanel(
+            s(R.string.node_popup_title, live.order),
+            body = {
+                addView(hintText(s(R.string.node_rhythm_hint)))
+                addView(r1)
+                if (live.kind == NodeKind.CLICK) addView(rTap)
+                if (live.kind == NodeKind.CLICK) addView(r2)
+            },
+            footer = {
+                addView(panelButton(s(R.string.apply), PanelAction.Primary) {
                     val interval = etInterval.text.toString().toLongOrNull()?.coerceAtLeast(0)
                         ?: live.intervalToNextMs
                     val taps = etTap.text.toString().toLongOrNull()?.coerceAtLeast(1)
@@ -1168,64 +1669,43 @@ class OverlayService : Service() {
                     }
                     dismissPopup()
                     toast(s(R.string.toast_node_updated, live.order))
-                }
-            })
-            if (AppStore.sessionType.value != SessionType.SINGLE) {
-                addView(TextView(this@OverlayService).apply {
-                    text = s(R.string.action_delete_node)
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.parseColor("#FF3B30"))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setPadding(0, dp(12), 0, 0)
-                    setOnClickListener {
+                })
+                if (AppStore.sessionType.value != SessionType.SINGLE) {
+                    addView(panelButton(s(R.string.action_delete_node), PanelAction.Danger) {
                         AppStore.removeNodeOrGroup(live.id)
                         dismissPopup()
                         rebuildBar()
-                    }
-                })
+                    })
+                }
             }
-        }
+        )
     }
 
     private fun showParamsPopup() {
         val p = AppStore.params.value
-        showPanel(s(R.string.params_title)) {
-            val (r1, etCycles) = fieldRow(
-                s(R.string.params_cycles),
-                if (p.cycleCount <= 0) "" else p.cycleCount.toString()
-            )
-            addView(r1)
-            val (r2, etStop) = fieldRow(s(R.string.params_stop_after), p.stopAfterMs.toString())
-            addView(r2)
-            val (r3, etTap) = fieldRow(s(R.string.params_global_tap), p.tapDurationMs.toString())
-            addView(r3)
-            val (r4, etSwipe) = fieldRow(s(R.string.params_swipe_duration), p.swipeDurationMs.toString())
-            addView(r4)
-            addView(TextView(this@OverlayService).apply {
-                text = s(R.string.params_speed_hint)
-                setTextColor(Color.parseColor("#6E6E73"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setPadding(0, dp(4), 0, dp(8))
-            })
-            var jitter = p.jitter
-            val jitterTv = TextView(this@OverlayService).apply {
-                text = if (jitter) s(R.string.jitter_on) else s(R.string.jitter_off)
-                setTextColor(Color.parseColor("#1D1D1F"))
-                setPadding(0, dp(10), 0, dp(10))
-                setOnClickListener {
-                    jitter = !jitter
-                    text = if (jitter) s(R.string.jitter_on) else s(R.string.jitter_off)
-                }
-            }
-            addView(jitterTv)
-            addView(TextView(this@OverlayService).apply {
-                text = s(R.string.apply)
-                gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#1D1D1F"))
-                typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setPadding(0, dp(8), 0, 0)
-                setOnClickListener {
+        val (r1, etCycles) = fieldRow(
+            s(R.string.params_cycles),
+            if (p.cycleCount <= 0) "" else p.cycleCount.toString()
+        )
+        val (r2, etStop) = fieldRow(s(R.string.params_stop_after), p.stopAfterMs.toString())
+        val (r3, etTap) = fieldRow(s(R.string.params_global_tap), p.tapDurationMs.toString())
+        val (r4, etSwipe) = fieldRow(s(R.string.params_swipe_duration), p.swipeDurationMs.toString())
+        var jitter = p.jitter
+        showPanel(
+            s(R.string.params_title),
+            body = {
+                addView(r1)
+                addView(r2)
+                addView(r3)
+                addView(r4)
+                addView(hintText(s(R.string.params_speed_hint)))
+                addView(switchRow(
+                    labelFor = { on -> s(if (on) R.string.jitter_on else R.string.jitter_off) },
+                    initial = jitter
+                ) { jitter = it })
+            },
+            footer = {
+                addView(panelButton(s(R.string.apply), PanelAction.Primary) {
                     val cycles = etCycles.text.toString().let { raw ->
                         if (raw.isBlank()) -1
                         else (raw.toIntOrNull() ?: p.cycleCount).let { if (it <= 0) -1 else it }
@@ -1245,88 +1725,127 @@ class OverlayService : Service() {
                     )
                     dismissPopup()
                     toast(s(R.string.toast_params_applied, tap))
-                }
-            })
-        }
+                })
+            }
+        )
     }
 
     private fun showSaveScheme() {
-        showPanel(s(R.string.save_scheme_title)) {
-            val et = EditText(this@OverlayService).apply {
-                hint = s(R.string.scheme_name_hint)
-                setText(AppStore.sessionType.value.label())
-                setTextColor(Color.parseColor("#1D1D1F"))
-                setHintTextColor(Color.parseColor("#8E8E93"))
-                setBackgroundColor(Color.parseColor("#E5E5EA"))
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-            }
-            addView(et)
-            addView(TextView(this@OverlayService).apply {
-                text = s(R.string.action_save)
-                gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#1D1D1F"))
-                setPadding(0, dp(12), 0, 0)
-                setOnClickListener {
+        val et = textField(AppStore.sessionType.value.label(), s(R.string.scheme_name_hint))
+        val error = TextView(this).apply {
+            text = s(R.string.toast_save_fail)
+            setTextColor(Color.parseColor("#FF3B30"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(0, dp(8), 0, 0)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        showPanel(
+            s(R.string.save_scheme_title),
+            body = {
+                addView(et)
+                addView(error)
+            },
+            footer = {
+                addView(panelButton(s(R.string.action_save), PanelAction.Primary) {
                     val name = et.text.toString().trim()
                     if (AppStore.saveScheme(name)) {
-                        dismissPopup(); toast(s(R.string.toast_saved, name))
-                    } else toast(s(R.string.toast_save_fail))
-                }
-            })
-        }
+                        dismissPopup()
+                        toast(s(R.string.toast_saved, name))
+                    } else {
+                        error.visibility = View.VISIBLE
+                    }
+                })
+            }
+        )
     }
 
     private fun showUseScheme() {
         val names = AppStore.schemes.value.keys.sorted()
-        if (names.isEmpty()) {
-            toast(s(R.string.toast_no_schemes)); return
-        }
-        showPanel(s(R.string.use_scheme_title)) {
-            names.forEach { name ->
-                val scheme = AppStore.schemes.value[name] ?: return@forEach
-                val row = LinearLayout(this@OverlayService).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(4), 0, dp(4))
+        showPanel(s(R.string.use_scheme_title), body = {
+            if (names.isEmpty()) {
+                addView(hintText(s(R.string.empty_schemes_hint)))
+            } else {
+                names.forEachIndexed { index, name ->
+                    val scheme = AppStore.schemes.value[name] ?: return@forEachIndexed
+                    if (index > 0) addView(hairline())
+                    val row = LinearLayout(this@OverlayService).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = dp(52)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    row.addView(TextView(this@OverlayService).apply {
+                        text = s(R.string.scheme_item, name, scheme.type.label(), scheme.nodes.size)
+                        setTextColor(Color.parseColor("#1D1D1F"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                        setLineSpacing(dp(2).toFloat(), 1f)
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(dp(4), dp(10), dp(8), dp(10))
+                        layoutParams = LinearLayout.LayoutParams(
+                            0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            1f
+                        )
+                        background = StateListDrawable().apply {
+                            val pressed = GradientDrawable().apply {
+                                cornerRadius = dp(10).toFloat()
+                                setColor(Color.parseColor("#E5E5EA"))
+                            }
+                            val rest = GradientDrawable().apply {
+                                cornerRadius = dp(10).toFloat()
+                                setColor(Color.TRANSPARENT)
+                            }
+                            addState(intArrayOf(android.R.attr.state_pressed), pressed)
+                            addState(intArrayOf(), rest)
+                        }
+                        setOnClickListener {
+                            if (ClickEngine.status.value.running) ClickEngine.stop()
+                            if (ClickEngine.status.value.recording) ClickEngine.stopRecording()
+                            AppStore.useScheme(name)
+                            dismissPopup()
+                            rebuildBar()
+                            toast(s(R.string.toast_loaded, name))
+                        }
+                    })
+                    row.addView(TextView(this@OverlayService).apply {
+                        text = "×"
+                        gravity = Gravity.CENTER
+                        contentDescription = s(R.string.action_delete)
+                        setTextColor(Color.parseColor("#FF3B30"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        minWidth = dp(44)
+                        minHeight = dp(44)
+                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                        background = StateListDrawable().apply {
+                            fun oval(color: Int) = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(color)
+                            }
+                            addState(intArrayOf(android.R.attr.state_pressed), oval(Color.parseColor("#33FF3B30")))
+                            addState(intArrayOf(), oval(Color.TRANSPARENT))
+                        }
+                        setOnClickListener {
+                            AppStore.deleteScheme(name)
+                            toast(s(R.string.toast_scheme_deleted, name))
+                            showUseScheme()
+                        }
+                    })
+                    addView(row)
                 }
-                row.addView(TextView(this@OverlayService).apply {
-                    text = s(
-                        R.string.scheme_item,
-                        name,
-                        scheme.type.label(),
-                        scheme.nodes.size
-                    )
-                    setTextColor(Color.parseColor("#1D1D1F"))
-                    setPadding(0, dp(8), dp(8), dp(8))
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener {
-                        if (ClickEngine.status.value.running) ClickEngine.stop()
-                        if (ClickEngine.status.value.recording) ClickEngine.stopRecording()
-                        AppStore.useScheme(name)
-                        dismissPopup()
-                        rebuildBar()
-                        toast(s(R.string.toast_loaded, name))
-                    }
-                })
-                row.addView(TextView(this@OverlayService).apply {
-                    text = "×"
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.parseColor("#FF3B30"))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                    typeface = Typeface.DEFAULT_BOLD
-                    setPadding(dp(10), dp(6), dp(6), dp(6))
-                    setOnClickListener {
-                        AppStore.deleteScheme(name)
-                        toast(s(R.string.toast_scheme_deleted, name))
-                        if (AppStore.schemes.value.isEmpty()) dismissPopup()
-                        else showUseScheme()
-                    }
-                })
-                addView(row)
             }
-        }
+        })
     }
+
 
     private fun toastEngineError() {
         val err = ClickEngine.status.value.lastError

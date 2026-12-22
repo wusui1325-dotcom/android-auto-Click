@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,14 +27,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.wusui.androidautoclick.ui.AppColors
+
+private val CardShape = RoundedCornerShape(16.dp)
+private val Ink = Color(0xFF1D1D1F)
+private val PressedInk = Color(0xFF2C2C2E)
 
 @Composable
 fun SectionLabel(text: String) {
@@ -43,34 +50,67 @@ fun SectionLabel(text: String) {
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.01).em,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp)
     )
 }
 
 @Composable
-fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+fun SettingsCard(
+    prominent: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = CardShape
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppColors.card())
-            .border(1.dp, AppColors.cardBorder(), RoundedCornerShape(14.dp))
-            .padding(vertical = 4.dp),
+            .clip(shape)
+            .background(if (prominent) Ink else AppColors.card())
+            .border(1.dp, if (prominent) Ink else AppColors.cardBorder(), shape),
         content = content
     )
 }
 
+/**
+ * One settings row. [prominent] is the filled primary action.
+ * [paragraph] gives a multi-line subtitle room to breathe.
+ * [dividerBelow] draws an inset hairline before the next row.
+ */
 @Composable
 fun SettingsRow(
     title: String,
     subtitle: String? = null,
     trailing: String? = null,
     showArrow: Boolean = false,
+    selected: Boolean = false,
+    prominent: Boolean = false,
+    muted: Boolean = false,
+    emphasizeTrailing: Boolean = false,
+    paragraph: Boolean = false,
+    dividerBelow: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    Row(
+    val bg = when {
+        prominent && pressed -> PressedInk
+        prominent -> Ink
+        pressed -> Color(0xFFD1D1D6)
+        selected -> AppColors.selected()
+        else -> Color.Transparent
+    }
+    val titleColor = when {
+        prominent -> Color.White
+        muted -> AppColors.secondary()
+        else -> AppColors.text()
+    }
+    val subColor = if (prominent) Color.White.copy(alpha = 0.72f) else AppColors.secondary()
+    val trailColor = when {
+        prominent -> Color.White
+        emphasizeTrailing -> AppColors.text()
+        else -> AppColors.secondary()
+    }
+    val arrowColor = if (prominent) Color.White.copy(alpha = 0.86f) else AppColors.arrow
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -80,31 +120,77 @@ fun SettingsRow(
                     onClick = onClick
                 ) else Modifier
             )
-            .background(if (pressed) AppColors.selected() else AppColors.card())
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(bg)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = AppColors.text(),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.01).em
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, color = AppColors.secondary(), fontSize = 12.sp, lineHeight = 16.sp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = titleColor,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.01).em,
+                    lineHeight = 22.sp
+                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(if (paragraph) 6.dp else 3.dp))
+                    Text(
+                        subtitle,
+                        color = subColor,
+                        fontSize = if (paragraph) 14.sp else 13.sp,
+                        lineHeight = if (paragraph) 20.sp else 18.sp
+                    )
+                }
+            }
+            if (!trailing.isNullOrEmpty()) {
+                Text(
+                    trailing,
+                    color = trailColor,
+                    fontSize = 15.sp,
+                    fontWeight = if (emphasizeTrailing || prominent) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 12.dp)
+                )
+            }
+            if (showArrow) {
+                Text(
+                    "›",
+                    color = arrowColor,
+                    fontSize = 22.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier.padding(start = if (trailing.isNullOrEmpty()) 8.dp else 2.dp)
+                )
             }
         }
-        if (trailing != null) {
-            Text(trailing, color = AppColors.secondary(), fontSize = 15.sp)
-            Spacer(Modifier.width(6.dp))
-        }
-        if (showArrow) {
-            Text("›", color = AppColors.arrow, fontSize = 20.sp)
+        if (dividerBelow) {
+            Box(
+                Modifier
+                    .padding(start = 16.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(if (prominent) Color.White.copy(alpha = 0.14f) else AppColors.divider())
+            )
         }
     }
+}
+
+/** Quiet copy inside a card — not a tappable row. */
+@Composable
+fun SettingsNote(text: String) {
+    Text(
+        text = text,
+        color = AppColors.secondary(),
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+    )
 }
 
 @Composable
@@ -135,14 +221,14 @@ fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, onChang
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = AppColors.text(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, color = AppColors.secondary(), fontSize = 12.sp)
+                Spacer(Modifier.height(3.dp))
+                Text(subtitle, color = AppColors.secondary(), fontSize = 13.sp, lineHeight = 18.sp)
             }
         }
         GraySwitch(checked, onChange)
@@ -169,6 +255,7 @@ fun NumberField(
             cursorBrush = SolidColor(AppColors.text()),
             modifier = Modifier
                 .width(fieldWidth.dp)
+                .defaultMinSize(minHeight = 40.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (AppColors.isDark()) AppColors.circleDark else AppColors.circleLight)
                 .border(1.dp, AppColors.divider(), RoundedCornerShape(10.dp))
@@ -188,7 +275,8 @@ fun ActionButton(label: String, onClick: () -> Unit, danger: Boolean = false) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(
                 when {
                     danger && pressed -> AppColors.danger.copy(alpha = 0.28f)
@@ -200,7 +288,7 @@ fun ActionButton(label: String, onClick: () -> Unit, danger: Boolean = false) {
             .border(
                 1.dp,
                 if (danger) AppColors.danger.copy(alpha = 0.5f) else AppColors.arrow,
-                RoundedCornerShape(10.dp)
+                RoundedCornerShape(12.dp)
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 14.dp),
@@ -221,7 +309,7 @@ fun CircleBack(onClick: () -> Unit) {
     val pressed by interaction.collectIsPressedAsState()
     Box(
         Modifier
-            .size(36.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .background(if (pressed) AppColors.circleBtnPressed() else AppColors.circleBtn())
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
