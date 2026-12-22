@@ -59,6 +59,7 @@ import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.SessionType
+import com.wusui.androidautoclick.engine.StartCountdown
 import com.wusui.androidautoclick.i18n.AppLang
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.root.RootClickBackend
@@ -118,6 +119,7 @@ internal fun HomeScreen() {
     val barSize by AppStore.barSize.collectAsState()
     val language by AppStore.language.collectAsState()
     val clickBackend by AppStore.clickBackend.collectAsState()
+    val params by AppStore.params.collectAsState()
     val rootStatus by RootClickBackend.status.collectAsState()
     val rootBusy by RootClickBackend.busy.collectAsState()
     val notifLauncher = rememberLauncherForActivityResult(
@@ -593,6 +595,22 @@ private fun StartBlock(
             )
         }
     }
+    val params by AppStore.params.collectAsState()
+    SettingsRow(
+        title = stringResource(R.string.params_countdown),
+        subtitle = stringResource(R.string.params_countdown_sub),
+        trailing = if (params.startCountdownSec <= 0) {
+            stringResource(R.string.params_countdown_immediate)
+        } else {
+            stringResource(R.string.params_countdown_choice, params.startCountdownSec)
+        },
+        showArrow = true,
+        onClick = {
+            AppStore.updateParams {
+                it.copy(startCountdownSec = StartCountdown.next(it.startCountdownSec))
+            }
+        }
+    )
     if (pickType && ready && !overlayRunning) {
         Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
         SectionLabel(compact = compact, text = stringResource(R.string.section_start_type))

@@ -244,7 +244,8 @@
 <string name="err_gesture_failed">Gesture failed (Accessibility disconnected or the system refused it)</string>
 
     
-    <string name="section_click_method">Click method</string>
+    
+<string name="section_click_method">Click method</string>
     
 <string name="click_method_a11y">Accessibility (default)</string>
     
@@ -428,7 +429,8 @@
 <string name="start_fresh">Start a new round</string>
     
 <string name="screen_reading">Reading the screen size…</string>
-    <string name="xp_dismiss">OK</string>
+    
+<string name="xp_dismiss">OK</string>
     
 <string name="xp_open">View</string>
     
@@ -895,5 +897,20 @@
 <string name="xp_undo_done">Restored “%1$s”</string>
     
 <string name="xp_undo_renamed">That name was taken, so it was restored as “%1$s”</string>
+<string name="params_countdown">Start countdown</string>
+    
+<string name="params_countdown_sub">Wait before the first tap so you can open the target app. 0 starts immediately. Tap to cycle 0 / 3 / 5.</string>
+    
+<string name="params_countdown_choice">%1$d s</string>
+    
+<string name="params_countdown_immediate">Immediate</string>
+    
+<string name="params_countdown_row">Start countdown: %1$d s (tap to cycle)</string>
+    
+<string name="params_countdown_immediate_row">Start countdown: immediate (tap to cycle)</string>
+    
+<string name="status_countdown">Countdown\n%1$d</string>
+    
+<string name="status_next_remaining">Next %1$d\n%2$d left</string>
 </resources>
 

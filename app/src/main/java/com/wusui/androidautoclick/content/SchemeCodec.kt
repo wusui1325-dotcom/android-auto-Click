@@ -145,6 +145,7 @@ object SchemeCodec {
         "jitter" to JsonMini.bool(scheme.params.jitter),
         "tapDur" to JsonMini.num(scheme.params.tapDurationMs),
         "swipeDur" to JsonMini.num(scheme.params.swipeDurationMs),
+        "startCountdown" to JsonMini.num(scheme.params.startCountdownSec.toLong()),
         "frameW" to JsonMini.num(scheme.frameW.toLong()),
         "frameH" to JsonMini.num(scheme.frameH.toLong()),
         "nodes" to JsonMini.arr(scheme.nodes.map { nodeValue(it) })
@@ -172,7 +173,10 @@ object SchemeCodec {
             stopAfterMs = (obj.whole("stopAfter") ?: 0L).coerceAtLeast(0L),
             jitter = obj.boolean("jitter") ?: false,
             tapDurationMs = (obj.whole("tapDur") ?: 16L).coerceAtLeast(1L),
-            swipeDurationMs = (obj.whole("swipeDur") ?: 280L).coerceAtLeast(1L)
+            swipeDurationMs = (obj.whole("swipeDur") ?: 280L).coerceAtLeast(1L),
+            startCountdownSec = com.wusui.androidautoclick.engine.StartCountdown.normalize(
+                (obj.whole("startCountdown") ?: 0L).toInt()
+            )
         )
         val nodes = mutableListOf<TouchNode>()
         obj.items("nodes").orEmpty().forEachIndexed { index, item ->

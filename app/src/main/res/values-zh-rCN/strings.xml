@@ -244,7 +244,8 @@
 <string name="err_gesture_failed">手势失败（无障碍已断开或系统拒绝）</string>
 
     
-    <string name="section_click_method">点击方式</string>
+    
+<string name="section_click_method">点击方式</string>
     
 <string name="click_method_a11y">无障碍（默认）</string>
     
@@ -428,7 +429,8 @@
 <string name="start_fresh">开新的一轮</string>
     
 <string name="screen_reading">正在读取画面大小…</string>
-    <string name="xp_dismiss">知道了</string>
+    
+<string name="xp_dismiss">知道了</string>
     
 <string name="xp_open">查看</string>
     
@@ -895,5 +897,20 @@
 <string name="xp_undo_done">已恢复「%1$s」</string>
     
 <string name="xp_undo_renamed">原名称被占用，已恢复成「%1$s」</string>
+<string name="params_countdown">开始倒数</string>
+    
+<string name="params_countdown_sub">第一下之前先倒数，方便切到目标应用。0 为立即开始。点击切换 0／3／5。</string>
+    
+<string name="params_countdown_choice">%1$d 秒</string>
+    
+<string name="params_countdown_immediate">立即</string>
+    
+<string name="params_countdown_row">开始倒数：%1$d 秒（点击切换）</string>
+    
+<string name="params_countdown_immediate_row">开始倒数：立即（点击切换）</string>
+    
+<string name="status_countdown">倒数\n%1$d</string>
+    
+<string name="status_next_remaining">下一点 %1$d\n剩余 %2$d</string>
 </resources>
 

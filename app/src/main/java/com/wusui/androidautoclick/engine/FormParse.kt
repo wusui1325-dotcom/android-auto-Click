@@ -57,7 +57,8 @@ object FormParse {
                 stopAfterMs = stop,
                 jitter = jitter,
                 tapDurationMs = tap,
-                swipeDurationMs = swipe
+                swipeDurationMs = swipe,
+                startCountdownSec = previous.startCountdownSec
             ).sanitized()
         )
     }

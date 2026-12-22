@@ -244,7 +244,8 @@
 <string name="err_gesture_failed">手勢失敗（無障礙已斷開或系統拒絕）</string>
 
     
-    <string name="section_click_method">點擊方式</string>
+    
+<string name="section_click_method">點擊方式</string>
     
 <string name="click_method_a11y">無障礙（預設）</string>
     
@@ -428,7 +429,8 @@
 <string name="start_fresh">開新的一輪</string>
     
 <string name="screen_reading">正在讀取畫面大小…</string>
-    <string name="xp_dismiss">知道了</string>
+    
+<string name="xp_dismiss">知道了</string>
     
 <string name="xp_open">查看</string>
     
@@ -895,5 +897,20 @@
 <string name="xp_undo_done">已復原「%1$s」</string>
     
 <string name="xp_undo_renamed">原名稱被占用，已復原成「%1$s」</string>
+<string name="params_countdown">開始倒數</string>
+    
+<string name="params_countdown_sub">第一下之前先倒數，方便切到目標應用。0 為立即開始。點擊切換 0／3／5。</string>
+    
+<string name="params_countdown_choice">%1$d 秒</string>
+    
+<string name="params_countdown_immediate">立即</string>
+    
+<string name="params_countdown_row">開始倒數：%1$d 秒（點擊切換）</string>
+    
+<string name="params_countdown_immediate_row">開始倒數：立即（點擊切換）</string>
+    
+<string name="status_countdown">倒數\n%1$d</string>
+    
+<string name="status_next_remaining">下一點 %1$d\n剩餘 %2$d</string>
 </resources>
 

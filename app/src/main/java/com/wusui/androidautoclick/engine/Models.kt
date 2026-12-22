@@ -55,13 +55,19 @@ data class GlobalParams(
     val jitter: Boolean = false,
     /** Press duration per tap (ms). Floor 1; system serial — cannot overlap. Default ~1 frame. */
     val tapDurationMs: Long = 16L,
-    val swipeDurationMs: Long = 280L
+    val swipeDurationMs: Long = 280L,
+    /**
+     * Seconds before the first gesture, so the user can open the target app.
+     * Default 0 starts immediately. 3 and 5 are opt-in.
+     */
+    val startCountdownSec: Int = StartCountdown.DEFAULT_SEC
 ) {
     fun sanitized(): GlobalParams = copy(
         tapDurationMs = tapDurationMs.coerceAtLeast(1L),
         swipeDurationMs = swipeDurationMs.coerceIn(1L, 60_000L),
         stopAfterMs = stopAfterMs.coerceAtLeast(0L),
-        cycleCount = if (cycleCount < -1) -1 else cycleCount
+        cycleCount = if (cycleCount < -1) -1 else cycleCount,
+        startCountdownSec = StartCountdown.normalize(startCountdownSec)
     )
 }
 
@@ -86,7 +92,14 @@ data class EngineStatus(
     val currentOrder: Int = 0,
     val cycleIndex: Int = 0,
     val lastError: String = "",
-    val message: String = ""
+    val message: String = "",
+    /** True during the pre-run countdown. No gesture has been injected yet. */
+    val countingDown: Boolean = false,
+    val countdownSec: Int = 0,
+    /** 1-based marker order of the point that will run next. 0 when unknown. */
+    val nextOrder: Int = 0,
+    /** Play-list points still to run this cycle, including [nextOrder]. */
+    val remainingPoints: Int = 0
 ) {
     val active: Boolean get() = running
 }

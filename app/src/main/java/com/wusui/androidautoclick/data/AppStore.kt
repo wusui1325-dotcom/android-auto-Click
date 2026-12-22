@@ -14,6 +14,7 @@ import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.PlaybackPlan
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
+import com.wusui.androidautoclick.engine.StartCountdown
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.PointFrame
@@ -395,7 +396,9 @@ object AppStore {
         }
         _type.value = used.type
         _nodes.value = used.nodes.map { it.copy(id = UUID.randomUUID().toString()) }
-        _params.value = used.params
+        // Countdown is an app setting. Loading a scheme must not reset it.
+        val countdown = _params.value.startCountdownSec
+        _params.value = used.params.copy(startCountdownSec = countdown)
         _sessionOpen.value = true
         _deleteMode.value = false
         _pointFrame.value = if (used.frameW > 1 && used.frameH > 1) {
@@ -572,7 +575,10 @@ object AppStore {
             stopAfterMs = p.getLong("stopAfter", 0),
             jitter = p.getBoolean("jitter", false),
             tapDurationMs = p.getLong("tapDur", 16),
-            swipeDurationMs = p.getLong("swipeDur", 280)
+            swipeDurationMs = p.getLong("swipeDur", 280),
+            startCountdownSec = StartCountdown.normalize(
+                p.getInt("startCountdown", StartCountdown.DEFAULT_SEC)
+            )
         ).sanitized()
     }
 
@@ -584,6 +590,7 @@ object AppStore {
             ?.putBoolean("jitter", c.jitter)
             ?.putLong("tapDur", c.tapDurationMs)
             ?.putLong("swipeDur", c.swipeDurationMs)
+            ?.putInt("startCountdown", StartCountdown.normalize(c.startCountdownSec))
             ?.apply()
     }
 

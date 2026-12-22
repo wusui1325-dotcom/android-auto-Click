@@ -383,6 +383,25 @@ private fun HomeMain(
             Spacer(Modifier.height(16.dp))
         }
 
+        val countdownParams by AppStore.params.collectAsState()
+        SettingsCard {
+            SettingsRow(
+                title = stringResource(R.string.params_countdown),
+                subtitle = stringResource(R.string.params_countdown_sub),
+                trailing = if (countdownParams.startCountdownSec <= 0) {
+                    stringResource(R.string.params_countdown_immediate)
+                } else {
+                    stringResource(R.string.params_countdown_choice, countdownParams.startCountdownSec)
+                },
+                showArrow = true,
+                onClick = {
+                    AppStore.updateParams {
+                        it.copy(startCountdownSec = com.wusui.androidautoclick.engine.StartCountdown.next(it.startCountdownSec))
+                    }
+                }
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         SectionLabel(stringResource(R.string.section_start))
         SettingsCard {
             if (overlayRunning) {

@@ -6,6 +6,7 @@ import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.PlaybackPlan
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
+import com.wusui.androidautoclick.engine.StartCountdown
 import com.wusui.androidautoclick.engine.TouchNode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -108,6 +109,7 @@ object SchemeJson {
         put("jitter", s.params.jitter)
         put("tapDur", s.params.tapDurationMs)
         put("swipeDur", s.params.swipeDurationMs)
+        put("startCountdown", StartCountdown.normalize(s.params.startCountdownSec))
         if (s.frameW > 1 && s.frameH > 1) {
             put("frameW", s.frameW)
             put("frameH", s.frameH)
@@ -147,7 +149,11 @@ object SchemeJson {
             stopAfterMs = o.optLong("stopAfter", 0),
             jitter = o.optBoolean("jitter", false),
             tapDurationMs = o.optLong("tapDur", 16),
-            swipeDurationMs = o.optLong("swipeDur", 280)
+            swipeDurationMs = o.optLong("swipeDur", 280),
+            startCountdownSec = StartCountdown.normalize(
+                if (o.has("startCountdown")) o.optInt("startCountdown", StartCountdown.DEFAULT_SEC)
+                else StartCountdown.DEFAULT_SEC
+            )
         ).sanitized()
         return Scheme(
             name, type, parseNodes(o.optJSONArray("nodes")), params,
