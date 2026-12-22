@@ -45,6 +45,9 @@ class AdaptLayoutTest {
         assertTrue(short.verticalPaddingDp < tall.verticalPaddingDp)
         assertTrue(short.sectionGapDp < tall.sectionGapDp)
         assertEquals(390, AdaptLayout.columnWidthDp(390))
+        assertTrue(AdaptLayout.pageMetrics(320, 360).shortHeight)
+        assertTrue(AdaptLayout.pageMetrics(600, 390).shortHeight)
+        assertFalse(AdaptLayout.pageMetrics(320, 568).shortHeight)
         assertEquals(AdaptLayout.COLUMN_MAX_DP, AdaptLayout.columnWidthDp(740))
         assertEquals(AdaptLayout.COLUMN_MAX_DP, AdaptLayout.columnWidthDp(1280))
     }

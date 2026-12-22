@@ -49,6 +49,8 @@ import com.wusui.androidautoclick.ui.FlatIconView
 import com.wusui.androidautoclick.ui.layout.AdaptLayout
 import com.wusui.androidautoclick.ui.layout.CappedHorizontalScroll
 import com.wusui.androidautoclick.ui.layout.CappedVerticalScroll
+import com.wusui.androidautoclick.ui.layout.barActionColumn
+import com.wusui.androidautoclick.ui.layout.panelFieldRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -526,31 +528,11 @@ class OverlayService : Service() {
         }
 
         fun iconBtn(kind: FlatIconView.Kind, label: String, danger: Boolean = false, onClick: () -> Unit) {
-            val density = resources.displayMetrics.density
-            val touch = AdaptLayout.touchMinPx(density)
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                minimumWidth = touch
-                minimumHeight = touch
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-                setOnClickListener { onClick() }
-            }
-            val iconSize = AdaptLayout.barIconPx(density, sizeIdx)
-            col.addView(FlatIconView(this).apply {
+            val icon = FlatIconView(this).apply {
                 this.kind = kind
                 ink = if (danger) Color.parseColor("#8A8A8E") else Color.parseColor("#1D1D1F")
-                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
-            })
-            col.addView(TextView(this).apply {
-                text = label
-                gravity = Gravity.CENTER
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(Color.parseColor("#6E6E73"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, AdaptLayout.barLabelSp(sizeIdx))
-            })
-            row.addView(col)
+            }
+            row.addView(barActionColumn(this, label, sizeIdx, icon, onClick))
         }
 
         val type = AppStore.sessionType.value
@@ -1193,45 +1175,15 @@ class OverlayService : Service() {
     private fun fieldRow(label: String, value: String): Pair<LinearLayout, EditText> {
         val frame = currentPanelFrame()
         val inner = (frame.width - dp(32)).coerceAtLeast(1)
-        val stack = AdaptLayout.stackFields(inner, resources.displayMetrics.density)
-        val touch = touchPx()
-        val row = LinearLayout(this).apply {
-            orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = if (stack) Gravity.START else Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        row.addView(TextView(this).apply {
-            text = label
-            setTextColor(Color.parseColor("#1D1D1F"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            layoutParams = LinearLayout.LayoutParams(
-                if (stack) LinearLayout.LayoutParams.MATCH_PARENT else 0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                if (stack) 0f else 1f
-            )
-        })
-        val fieldWidth = dp(104).coerceAtLeast(touch)
-        val et = EditText(this).apply {
-            setText(value)
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setTextColor(Color.parseColor("#1D1D1F"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setBackgroundColor(Color.parseColor("#E5E5EA"))
-            minimumHeight = touch
-            minWidth = 0
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            trackPanelIme()
-            layoutParams = if (stack) {
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
-            } else {
-                LinearLayout.LayoutParams(fieldWidth, LinearLayout.LayoutParams.WRAP_CONTENT)
-            }
-        }
-        row.addView(et)
-        return row to et
+        return panelFieldRow(
+            context = this,
+            label = label,
+            value = value,
+            innerWidthPx = inner,
+            density = resources.displayMetrics.density,
+            touchPx = touchPx(),
+            onEdit = { it.trackPanelIme() }
+        )
     }
 
     private fun showNodePopup(node: TouchNode) {

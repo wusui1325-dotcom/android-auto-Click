@@ -9,8 +9,9 @@ import kotlin.math.roundToInt
  *
  * The settings page is a single column capped at [COLUMN_MAX_DP] so lines stay
  * readable on tablets and desktops, and it just fills the screen on phones.
- * Spacing tightens only when the usable height is short. Touch targets never
- * shrink below [TOUCH_MIN_DP]. Overlay panels and the control bar use the same
+ * When the usable height is under [SHORT_HEIGHT_DP], spacing tightens and the
+ * start action is pinned under the list so a split-screen window still shows it.
+ * Touch targets never shrink below [TOUCH_MIN_DP]. Overlay panels and the control bar use the same
  * measure: stay inside the safe area, keep a readable width, and leave room
  * for the keyboard.
  *

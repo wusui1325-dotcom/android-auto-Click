@@ -112,8 +112,94 @@ class SettingsAdaptTest {
         rule.onNodeWithText("Quick guide").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Version").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Bar size").performScrollTo().performClick()
-        rule.onNodeWithText("Start AUTO-C").performScrollTo().performClick()
+        val start = rule.onNodeWithText("Start AUTO-C")
+        if (height < AdaptLayout.SHORT_HEIGHT_DP) {
+            start.assertIsDisplayed().performClick()
+        } else {
+            start.performScrollTo().performClick()
+        }
         assertNoHorizontalOverflow()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h568dp-mdpi", fontScale = 1.3f)
+    fun fontScale13At320DoesNotOverflow() = fontScaledHome(1.3f)
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h568dp-mdpi", fontScale = 1.5f)
+    fun fontScale15At320DoesNotOverflow() = fontScaledHome(1.5f)
+
+    @Test
+    @Config(qualifiers = "zh-rTW-w320dp-h568dp-mdpi", fontScale = 1.3f)
+    fun fontScale13TraditionalChineseDoesNotOverflow() = fontScaledHome(1.3f, startLabel = "開始 AUTO-C")
+
+    @Test
+    @Config(qualifiers = "zh-rTW-w320dp-h568dp-mdpi", fontScale = 1.5f)
+    fun fontScale15TraditionalChineseDoesNotOverflow() = fontScaledHome(1.5f, startLabel = "開始 AUTO-C")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h360dp-mdpi")
+    fun splitScreen320x360KeepsStartOnScreen() = shortWindowShowsStart("Start AUTO-C")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w600dp-h390dp-mdpi")
+    fun splitScreen600x390KeepsStartOnScreen() = shortWindowShowsStart("Start AUTO-C")
+
+    @Test
+    @Config(qualifiers = "zh-rTW-w320dp-h360dp-mdpi")
+    fun splitScreenTraditionalChineseKeepsStartOnScreen() = shortWindowShowsStart("開始 AUTO-C")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h568dp-mdpi", fontScale = 1.5f)
+    fun longEnglishAndChineseLabelsStayInside320() {
+        val zh = "錄製序列仍需開啟無障礙（依賴系統點擊事件）。Root 只負責播放點擊與滑動。"
+        val en = "Recording still needs Accessibility (it relies on system click events). Root is only used to play taps and swipes."
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1.5f)) {
+                Box(Modifier.width(320.dp).testTag("viewport")) {
+                    SettingsRow(
+                        title = zh,
+                        subtitle = en,
+                        trailing = "Authorization needed",
+                        showArrow = true,
+                        onClick = {}
+                    )
+                }
+            }
+        }
+        assertNoHorizontalOverflow()
+        val title = rule.onNodeWithText(zh, substring = true, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val trailing = rule.onNodeWithText("Authorization needed", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val overlaps = title.left < trailing.right && trailing.left < title.right &&
+            title.top < trailing.bottom && trailing.top < title.bottom
+        assertTrue("title and trailing overlap", !overlaps)
+    }
+
+    private fun fontScaledHome(scale: Float, startLabel: String = "Start AUTO-C") {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = scale)) {
+                Box(Modifier.fillMaxSize().testTag("viewport")) {
+                    SettingsTheme { HomeScreen() }
+                }
+            }
+        }
+        assertNoHorizontalOverflow()
+        assertTouchTargets()
+        rule.onNodeWithText(startLabel).performScrollTo().assertIsDisplayed()
+        assertNoHorizontalOverflow()
+    }
+
+    private fun shortWindowShowsStart(label: String) {
+        rule.setContent {
+            Box(Modifier.fillMaxSize().testTag("viewport")) {
+                SettingsTheme { HomeScreen() }
+            }
+        }
+        rule.onNodeWithText(label).assertIsDisplayed()
+        assertNoHorizontalOverflow()
+        assertTouchTargets()
     }
 
     private fun assertTouchTargets() {
