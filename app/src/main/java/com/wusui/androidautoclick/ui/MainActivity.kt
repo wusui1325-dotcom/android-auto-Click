@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,9 +14,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,8 +34,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -92,8 +98,11 @@ private fun HomeScreen() {
     val context = LocalContext.current
     var a11y by remember { mutableStateOf(PermissionHelper.isAccessibilityEnabled(context)) }
     var overlay by remember { mutableStateOf(PermissionHelper.canDrawOverlay(context)) }
-    var pickType by remember { mutableStateOf(false) }
+    var pickType by rememberSaveable { mutableStateOf(false) }
     val overlayRunning by OverlayService.runningFlow.collectAsState()
+    val sessionOpen by AppStore.sessionOpen.collectAsState()
+    val liveNodes by AppStore.nodes.collectAsState()
+    val sessionType by AppStore.sessionType.collectAsState()
     val barVertical by AppStore.barVertical.collectAsState()
     val barSize by AppStore.barSize.collectAsState()
     val language by AppStore.language.collectAsState()
@@ -139,30 +148,140 @@ private fun HomeScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(AppColors.bg())
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp)
-    ) {
-        Text(
-            "AUTO-C",
-            color = AppColors.text(),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.02).em
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.version_line, BuildConfig.VERSION_NAME),
-            color = AppColors.secondary(),
-            fontSize = 12.sp
-        )
-        Spacer(Modifier.height(20.dp))
+    val config = LocalConfiguration.current
+    val twoPane = config.screenWidthDp >= 640
+    val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val ensureReady: (() -> Unit) -> Unit = { block ->
+        if (!ready) {
+            when {
+                !overlay -> PermissionHelper.openOverlaySettings(context)
+                clickBackend == ClickBackend.ACCESSIBILITY && !a11y ->
+                    PermissionHelper.openAccessibilitySettings(context)
+                clickBackend == ClickBackend.ROOT && rootStatus != RootStatus.AUTHORIZED && !rootBusy ->
+                    RootClickBackend.requestAccess(context)
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            block()
+        }
+    }
 
-        SectionLabel(stringResource(R.string.section_permissions))
+    if (twoPane) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .background(AppColors.bg())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                HomeHeader(landscape)
+                Spacer(Modifier.height(12.dp))
+                FirstRunCard()
+                Spacer(Modifier.height(12.dp))
+                StartBlock(
+                    overlayRunning, ready, startSubtitle, sessionOpen, liveNodes.size, sessionType,
+                    pickType, ensureReady,
+                    onPick = { pickType = it },
+                    onContinue = {
+                        ContextCompat.startForegroundService(
+                            context, Intent(context, OverlayService::class.java)
+                        )
+                    },
+                    onFresh = { AppStore.endSession() },
+                    clickBackend = clickBackend
+                )
+                Spacer(Modifier.height(16.dp))
+                PermissionsBlock(clickBackend, a11y, overlay)
+                Spacer(Modifier.height(16.dp))
+                MethodBlock(clickBackend, rootStatus, rootStatusLabel, rootBusy)
+                Spacer(Modifier.height(16.dp))
+                BarBlock(barVertical, barSize, overlayRunning)
+                Spacer(Modifier.height(16.dp))
+                LanguageBlock(currentLang)
+                Spacer(Modifier.height(24.dp))
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                RadarSection()
+                Spacer(Modifier.height(16.dp))
+                RhythmSection()
+                Spacer(Modifier.height(16.dp))
+                SchemeSection()
+                Spacer(Modifier.height(16.dp))
+                GuideSection()
+                Spacer(Modifier.height(16.dp))
+                AboutBlock()
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    } else {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(AppColors.bg())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
+        ) {
+            HomeHeader(landscape)
+            Spacer(Modifier.height(16.dp))
+            FirstRunCard()
+            Spacer(Modifier.height(12.dp))
+            StartBlock(
+                overlayRunning, ready, startSubtitle, sessionOpen, liveNodes.size, sessionType,
+                pickType, ensureReady,
+                onPick = { pickType = it },
+                onContinue = {
+                    ContextCompat.startForegroundService(
+                        context, Intent(context, OverlayService::class.java)
+                    )
+                },
+                onFresh = { AppStore.endSession() },
+                clickBackend = clickBackend
+            )
+            Spacer(Modifier.height(16.dp))
+            RadarSection()
+            Spacer(Modifier.height(16.dp))
+            PermissionsBlock(clickBackend, a11y, overlay)
+            Spacer(Modifier.height(16.dp))
+            MethodBlock(clickBackend, rootStatus, rootStatusLabel, rootBusy)
+            Spacer(Modifier.height(16.dp))
+            BarBlock(barVertical, barSize, overlayRunning)
+            Spacer(Modifier.height(16.dp))
+            RhythmSection()
+            Spacer(Modifier.height(16.dp))
+            SchemeSection()
+            Spacer(Modifier.height(16.dp))
+            LanguageBlock(currentLang)
+            Spacer(Modifier.height(16.dp))
+            GuideSection()
+            Spacer(Modifier.height(16.dp))
+            AboutBlock()
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun PermissionsBlock(clickBackend: ClickBackend, a11y: Boolean, overlay: Boolean) {
+    val context = LocalContext.current
+    SectionLabel(stringResource(R.string.section_permissions))
         SettingsCard {
             SettingsRow(
                 title = stringResource(R.string.a11y_title),
@@ -186,9 +305,17 @@ private fun HomeScreen() {
                 onClick = { if (!overlay) PermissionHelper.openOverlaySettings(context) }
             )
         }
-        Spacer(Modifier.height(16.dp))
+}
 
-        SectionLabel(stringResource(R.string.section_click_method))
+@Composable
+private fun MethodBlock(
+    clickBackend: ClickBackend,
+    rootStatus: RootStatus,
+    rootStatusLabel: String,
+    rootBusy: Boolean
+) {
+    val context = LocalContext.current
+    SectionLabel(stringResource(R.string.section_click_method))
         SettingsCard {
             val a11ySelected = clickBackend == ClickBackend.ACCESSIBILITY
             SettingsRow(
@@ -219,9 +346,12 @@ private fun HomeScreen() {
                 title = stringResource(R.string.root_record_hint)
             )
         }
-        Spacer(Modifier.height(16.dp))
+}
 
-        SectionLabel(stringResource(R.string.section_language))
+@Composable
+private fun LanguageBlock(currentLang: AppLang) {
+    val context = LocalContext.current
+    SectionLabel(stringResource(R.string.section_language))
         SettingsCard {
             AppLang.entries.forEach { lang ->
                 val selected = lang == currentLang
@@ -239,9 +369,11 @@ private fun HomeScreen() {
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+}
 
-        SectionLabel(stringResource(R.string.section_control_bar))
+@Composable
+private fun BarBlock(barVertical: Boolean, barSize: Int, overlayRunning: Boolean) {
+    SectionLabel(stringResource(R.string.section_control_bar))
         SettingsCard {
             SettingsRow(
                 title = stringResource(R.string.bar_orientation),
@@ -262,22 +394,59 @@ private fun HomeScreen() {
                 showArrow = true,
                 onClick = { AppStore.setBarSize((barSize + 1) % 3) }
             )
+            RecenterRow(overlayRunning)
         }
-        Spacer(Modifier.height(16.dp))
+}
 
-        SectionLabel(stringResource(R.string.section_start))
-        SettingsCard {
-            if (overlayRunning) {
+@Composable
+private fun StartBlock(
+    overlayRunning: Boolean,
+    ready: Boolean,
+    startSubtitle: String,
+    sessionOpen: Boolean,
+    pointCount: Int,
+    sessionType: SessionType,
+    pickType: Boolean,
+    ensureReady: (() -> Unit) -> Unit,
+    onPick: (Boolean) -> Unit,
+    onContinue: () -> Unit,
+    onFresh: () -> Unit,
+    clickBackend: ClickBackend
+) {
+    val context = LocalContext.current
+    val pending = sessionOpen && pointCount > 0 && !overlayRunning
+    SectionLabel(stringResource(R.string.section_start))
+    SettingsCard {
+        if (overlayRunning) {
+            SettingsRow(
+                title = stringResource(R.string.bar_running_title),
+                subtitle = stringResource(R.string.bar_running_sub),
+                trailing = stringResource(R.string.close),
+                showArrow = true,
+                onClick = {
+                    context.startService(
+                        Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_HIDE)
+                    )
+                }
+            )
+        } else {
+            if (pending) {
                 SettingsRow(
-                    title = stringResource(R.string.bar_running_title),
-                    subtitle = stringResource(R.string.bar_running_sub),
-                    trailing = stringResource(R.string.close),
+                    title = stringResource(R.string.continue_session_title),
+                    subtitle = stringResource(
+                        R.string.continue_session_sub,
+                        stringResource(sessionType.labelRes()),
+                        pointCount
+                    ),
+                    trailing = stringResource(R.string.start),
                     showArrow = true,
-                    onClick = {
-                        context.startService(
-                            Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_HIDE)
-                        )
-                    }
+                    onClick = { ensureReady(onContinue) }
+                )
+                SettingsRow(
+                    title = stringResource(R.string.start_fresh),
+                    subtitle = startSubtitle,
+                    showArrow = true,
+                    onClick = { ensureReady { onFresh(); onPick(true) } }
                 )
             } else {
                 SettingsRow(
@@ -285,81 +454,54 @@ private fun HomeScreen() {
                     subtitle = startSubtitle,
                     trailing = stringResource(R.string.start),
                     showArrow = true,
+                    onClick = { ensureReady { onPick(true) } }
+                )
+            }
+        }
+    }
+    if (pickType && ready && !overlayRunning) {
+        Spacer(Modifier.height(12.dp))
+        SectionLabel(stringResource(R.string.section_start_type))
+        SettingsCard {
+            SessionType.entries.forEach { type ->
+                SettingsRow(
+                    title = stringResource(type.labelRes()),
+                    subtitle = when (type) {
+                        SessionType.SINGLE -> stringResource(R.string.session_single_sub)
+                        SessionType.MULTI -> stringResource(R.string.session_multi_sub)
+                        SessionType.RECORD -> stringResource(
+                            if (clickBackend == ClickBackend.ROOT) R.string.session_record_sub_root
+                            else R.string.session_record_sub
+                        )
+                    },
+                    showArrow = true,
                     onClick = {
-                        if (!ready) {
-                            when {
-                                !overlay -> PermissionHelper.openOverlaySettings(context)
-                                clickBackend == ClickBackend.ACCESSIBILITY && !a11y ->
-                                    PermissionHelper.openAccessibilitySettings(context)
-                                clickBackend == ClickBackend.ROOT && rootStatus != RootStatus.AUTHORIZED && !rootBusy ->
-                                    RootClickBackend.requestAccess(context)
-                            }
-                            return@SettingsRow
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                            != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        pickType = true
+                        onPick(false)
+                        val i = Intent(context, OverlayService::class.java)
+                            .putExtra(OverlayService.EXTRA_TYPE, type.name)
+                        ContextCompat.startForegroundService(context, i)
                     }
                 )
             }
-        }
-
-        if (pickType && ready && !overlayRunning) {
-            Spacer(Modifier.height(12.dp))
-            SectionLabel(stringResource(R.string.section_start_type))
-            SettingsCard {
-                SessionType.entries.forEach { type ->
-                    SettingsRow(
-                        title = stringResource(type.labelRes()),
-                        subtitle = when (type) {
-                            SessionType.SINGLE -> stringResource(R.string.session_single_sub)
-                            SessionType.MULTI -> stringResource(R.string.session_multi_sub)
-                            SessionType.RECORD -> stringResource(
-                                if (clickBackend == ClickBackend.ROOT) R.string.session_record_sub_root
-                                else R.string.session_record_sub
-                            )
-                        },
-                        showArrow = true,
-                        onClick = {
-                            pickType = false
-                            val i = Intent(context, OverlayService::class.java)
-                                .putExtra(OverlayService.EXTRA_TYPE, type.name)
-                            ContextCompat.startForegroundService(context, i)
-                        }
-                    )
-                }
-                SettingsRow(
-                    title = stringResource(R.string.cancel),
-                    onClick = { pickType = false }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        SectionLabel(stringResource(R.string.section_help))
-        SettingsCard {
             SettingsRow(
-                title = stringResource(R.string.help_title),
-                subtitle = stringResource(R.string.help_body)
+                title = stringResource(R.string.cancel),
+                onClick = { onPick(false) }
             )
         }
+    }
+}
 
-        Spacer(Modifier.height(16.dp))
-        SectionLabel(stringResource(R.string.section_about))
-        SettingsCard {
-            SettingsRow(
-                title = stringResource(R.string.about_title),
-                subtitle = stringResource(
-                    R.string.about_body,
-                    BuildConfig.VERSION_NAME,
-                    BuildConfig.VERSION_CODE
-                )
+@Composable
+private fun AboutBlock() {
+    SectionLabel(stringResource(R.string.section_about))
+    SettingsCard {
+        SettingsRow(
+            title = stringResource(R.string.about_title),
+            subtitle = stringResource(
+                R.string.about_body,
+                BuildConfig.VERSION_NAME,
+                BuildConfig.VERSION_CODE
             )
-        }
-        Spacer(Modifier.height(24.dp))
+        )
     }
 }

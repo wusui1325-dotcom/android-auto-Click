@@ -441,4 +441,255 @@ class OverlayGeometryTest {
             )
         )
     }
+
+    /**
+     * Caller policy: only commit previous when both sources share an aspect.
+     * A synthesized landscape size must not become previous, or the next retry
+     * treats the still-stale display as a fresh rotation and undoes the fix.
+     */
+    private fun resolveCommitted(
+        displayW: Int,
+        displayH: Int,
+        configW: Int,
+        configH: Int,
+        agreed: IntArray
+    ): Pair<Int, Int> {
+        val resolved = OverlayGeometry.resolveScreenSize(
+            displayW, displayH, configW, configH, agreed[0], agreed[1]
+        )
+        if (OverlayGeometry.sameAspect(displayW, displayH, configW, configH)) {
+            agreed[0] = resolved.first
+            agreed[1] = resolved.second
+        }
+        return resolved
+    }
+
+    @Test
+    fun staleDisplay_portraitColdStart_isNotTrustedOverLandscapeConfig() {
+        // The old helper returns the stale portrait display whenever it is non-zero.
+        assertEquals(1080 to 2400, OverlayGeometry.preferLiveSize(1080, 2400, 2340, 1080))
+        val fixed = OverlayGeometry.resolveScreenSize(1080, 2400, 2340, 1080, 1080, 2400)
+        assertEquals(2400 to 1080, fixed)
+    }
+
+    @Test
+    fun orientationCycle_bothColdStarts_repeatFlips_doNotReturnToTheOldFrame() {
+        val agreed = intArrayOf(0, 0)
+
+        // Cold start in portrait. Both sources agree.
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2400, agreed))
+
+        // Rotate to landscape. Display is still the portrait cold-start size.
+        assertEquals(2400 to 1080, resolveCommitted(1080, 2400, 2340, 1080, agreed))
+        // Retry before getRealSize catches up must not flip back to portrait.
+        assertEquals(2400 to 1080, resolveCommitted(1080, 2400, 2340, 1080, agreed))
+        // Display catches up. Config is the window size, a little shorter than real pixels.
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2340, 1080, agreed))
+
+        // Back to portrait. Display still landscape, config already portrait.
+        assertEquals(1080 to 2400, resolveCommitted(2400, 1080, 1080, 2340, agreed))
+        assertEquals(1080 to 2400, resolveCommitted(2400, 1080, 1080, 2340, agreed))
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2340, agreed))
+
+        // Second lap, this time the display leads and config is stale.
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 1080, 2340, agreed))
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 1080, 2340, agreed))
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2300, 1080, agreed))
+
+        // And back, both sources already agree.
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2300, agreed))
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2400, agreed))
+    }
+
+    @Test
+    fun orientationCycle_coldStartLandscape_thenPortrait_thenBack() {
+        val agreed = intArrayOf(0, 0)
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2340, 1080, agreed))
+        assertEquals(1080 to 2400, resolveCommitted(2400, 1080, 1080, 2340, agreed))
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2340, agreed))
+        assertEquals(2400 to 1080, resolveCommitted(1080, 2400, 2340, 1080, agreed))
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2340, 1080, agreed))
+    }
+
+    @Test
+    fun rotation180_samePixels_staysOnTheAgreedFrame() {
+        val agreed = intArrayOf(0, 0)
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2400, agreed))
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1070, 2380, agreed))
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2380, 1070, agreed))
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2400, 1080, agreed))
+    }
+
+    @Test
+    fun anchoredBar_portraitCenter_staysCenteredAfterLandscape_andBack() {
+        val (ax, ay) = OverlayGeometry.captureAnchor(540f, 1200f, 1080, 2400)
+        assertEquals(0.5f, ax)
+        assertEquals(0.5f, ay)
+        var anchorX = ax
+        var anchorY = ay
+        val sizes = listOf(2400 to 1080, 1080 to 2400, 2400 to 1080, 1080 to 2400)
+        for ((w, h) in sizes) {
+            val (cx, cy) = OverlayGeometry.placeAnchoredBar(anchorX, anchorY, 240, 64, w, h)
+            val top = cy - 32f
+            val bottom = cy + 32f
+            val left = cx - 120f
+            val right = cx + 120f
+            assertTrue("top $top on $w x $h", top >= -0.5f)
+            assertTrue("bottom $bottom on $w x $h", bottom <= h + 0.5f)
+            assertTrue(left >= -0.5f)
+            assertTrue(right <= w + 0.5f)
+            // Mid-screen anchor stays mid-screen, not slammed to the new edge.
+            assertEquals(w / 2f, cx, 1f)
+            assertEquals(h / 2f, cy, 1f)
+            val next = OverlayGeometry.captureAnchor(cx, cy, w, h)
+            anchorX = next.first
+            anchorY = next.second
+        }
+    }
+
+    @Test
+    fun anchoredBar_tallFraction_isClampedOnShortEdge_andDoesNotWalkOff() {
+        var anchorX = 0.5f
+        var anchorY = 0.95f
+        val sizes = listOf(1080 to 2400, 2400 to 1080, 1080 to 2400, 2400 to 1080, 1080 to 2400)
+        for ((w, h) in sizes) {
+            val (cx, cy) = OverlayGeometry.placeAnchoredBar(anchorX, anchorY, 240, 500, w, h)
+            assertTrue(cy - 250f >= -0.5f)
+            assertTrue(cy + 250f <= h + 0.5f)
+            assertTrue(cx - 120f >= -0.5f)
+            assertTrue(cx + 120f <= w + 0.5f)
+            val next = OverlayGeometry.captureAnchor(cx, cy, w, h)
+            anchorX = next.first
+            anchorY = next.second
+        }
+    }
+
+    @Test
+    fun anchoredBar_respectsLandscapeCutout() {
+        val (cx, _) = OverlayGeometry.placeAnchoredBar(
+            anchorX = 0.02f,
+            anchorY = 0.5f,
+            barW = 200,
+            barH = 64,
+            screenW = 2400,
+            screenH = 1080,
+            safeLeft = 100
+        )
+        assertTrue(cx - 100f >= 100f - 0.5f)
+    }
+
+    @Test
+    fun retargetCenter_keepsVisualPositionWhenOffsetChanges() {
+        val old = LayoutOffset(0, 80)
+        val (nx, ny) = OverlayGeometry.retargetCenterForOffset(200f, 300f, old, LayoutOffset(10, 40))
+        assertEquals(190f, nx)
+        assertEquals(340f, ny)
+        assertEquals(200f, nx + 10f)
+        assertEquals(380f, ny + 40f)
+    }
+
+    @Test
+    fun viewCorrection_pullsPortraitYBackOntoLandscape_andIsIdempotent() {
+        val (dx, dy) = OverlayGeometry.viewCorrection(
+            locationX = 100,
+            locationY = 1600,
+            viewW = 200,
+            viewH = 64,
+            screenW = 2400,
+            screenH = 1080
+        )
+        assertEquals(0, dx)
+        assertTrue(dy < 0)
+        val ny = 1600 + dy
+        assertTrue(ny >= 0)
+        assertTrue(ny + 64 <= 1080)
+        val (dx2, dy2) = OverlayGeometry.viewCorrection(100 + dx, ny, 200, 64, 2400, 1080)
+        assertEquals(0, dx2)
+        assertEquals(0, dy2)
+    }
+
+    @Test
+    fun viewCorrection_ignoresUnlaidOutView() {
+        assertEquals(0 to 0, OverlayGeometry.viewCorrection(100, 1600, 0, 0, 2400, 1080))
+    }
+
+    @Test
+    fun barWindow_capsWideBarOnPortrait_andTallBarOnLandscape() {
+        val wide = OverlayGeometry.barWindowSize(1400, 180, 1080, 2400, margin = 8)
+        assertTrue(wide.first <= 1080 - 16)
+        assertEquals(180, wide.second)
+        val tall = OverlayGeometry.barWindowSize(220, 1400, 2400, 1080, safeBottom = 40, margin = 8)
+        assertEquals(220, tall.first)
+        assertTrue(tall.second <= 1080 - 40 - 16)
+        assertTrue(tall.second < 1400)
+    }
+
+    @Test
+    fun portraitPointsBelowTheFold_areMarked_andReflowKeepsThemFindable() {
+        val portrait = listOf(
+            PointRef("a", 1, 540f, 200f),
+            PointRef("b", 2, 200f, 2000f),
+            PointRef("c", 3, 900f, 2200f)
+        )
+        val landscape = ScreenSize(2400, 1080)
+        val marks = OverlayGeometry.marksOutside(portrait, landscape)
+        assertEquals(2, marks.size)
+        assertEquals(OffscreenEdge.BOTTOM, marks[0].edge)
+        assertTrue(marks.all { it.edge == OffscreenEdge.BOTTOM })
+        assertEquals(OffscreenEdge.BOTTOM, OverlayGeometry.dominantEdge(marks))
+
+        val (dockX, dockY) = OverlayGeometry.dockTopLeft(
+            OffscreenEdge.BOTTOM, 2400, 1080, dockW = 280, dockH = 48, margin = 12
+        )
+        assertTrue(dockX >= 0 && dockX + 280 <= 2400)
+        assertTrue(dockY >= 0 && dockY + 48 <= 1080)
+
+        val source = OverlayGeometry.frameForReflow(1080, 2400, portrait.map { it.x to it.y }, 2400, 1080)
+        assertEquals(1080 to 2400, source)
+        val moved = portrait.map {
+            OverlayGeometry.reflowPoint(it.x, it.y, 1080, 2400, 2400, 1080)
+        }
+        assertTrue(moved.all { landscape.containsPoint(it.first, it.second) })
+        // The low portrait point stays in the lower part of the new screen, not a random corner.
+        val low = moved[1]
+        assertTrue(low.second > 1080 * 0.6f)
+        assertEquals(200f / 1080f * 2400f, low.first, 2f)
+    }
+
+    @Test
+    fun landscapeColdStart_pointPastPortraitWidth_isMarkedOnTheRight() {
+        val points = listOf(PointRef("a", 1, 2000f, 400f))
+        val marks = OverlayGeometry.marksOutside(points, ScreenSize(1080, 2400))
+        assertEquals(1, marks.size)
+        assertEquals(OffscreenEdge.RIGHT, marks[0].edge)
+        val pulled = OverlayGeometry.pullIntoScreen(2000f, 400f, ScreenSize(1080, 2400), margin = 28)
+        assertTrue(pulled.first < 1080)
+        assertEquals(400f, pulled.second)
+        val inferred = OverlayGeometry.inferPreviousFrame(listOf(2000f to 400f), 1080, 2400)
+        assertEquals(2400 to 1080, inferred)
+    }
+
+    @Test
+    fun reflow_isRefusedWhenPointsWereHandEditedAcrossOrientations() {
+        val points = listOf(100f to 2000f)
+        assertEquals(null, OverlayGeometry.frameForReflow(-1, -1, points, 2400, 1080))
+    }
+
+    @Test
+    fun reflow_infersSwappedFrame_whenSchemeHasNoFrame() {
+        val points = listOf(120f to 1800f, 400f to 2100f)
+        assertEquals(1080 to 2400, OverlayGeometry.frameForReflow(0, 0, points, 2400, 1080))
+        // Already inside the current screen: nothing to infer.
+        assertEquals(null, OverlayGeometry.frameForReflow(0, 0, listOf(100f to 100f), 2400, 1080))
+    }
+
+    @Test
+    fun pullIntoScreen_secondPass_doesNotMoveAPointThatAlreadyFits() {
+        val screen = ScreenSize(2400, 1080)
+        val once = OverlayGeometry.pullIntoScreen(200f, 2000f, screen, 28)
+        val twice = OverlayGeometry.pullIntoScreen(once.first, once.second, screen, 28)
+        assertEquals(once.first, twice.first)
+        assertEquals(once.second, twice.second)
+        assertTrue(screen.containsPoint(twice.first, twice.second))
+    }
 }

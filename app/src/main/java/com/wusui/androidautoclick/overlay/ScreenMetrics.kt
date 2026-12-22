@@ -1,6 +1,7 @@
 package com.wusui.androidautoclick.overlay
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -12,18 +13,39 @@ import android.view.WindowManager
  * Current real display size in the same pixel space as
  * [android.view.View.getLocationOnScreen] and Accessibility [dispatchGesture].
  *
- * Prefer [Display.getRealSize], which follows the current rotation, over
- * [WindowManager.getMaximumWindowMetrics] / Application [android.util.DisplayMetrics].
- * Those follow the *context* Configuration and can stay in portrait after the
- * phone has already rotated — especially when the caller only has an
- * Application context (Root CONFIG, default marker placement).
+ * [Display.getRealSize] and the resource configuration do not update on the
+ * same frame. On a Service, getRealSize can stay at the cold-start orientation
+ * while configuration has already rotated, and window metrics can do the
+ * opposite. [realSize] reconciles the two and only remembers a size once they
+ * agree, so a portrait reading cannot keep winning after the phone is landscape.
  */
 object ScreenMetrics {
 
-    fun realSize(context: Context): Pair<Int, Int> {
+    /**
+     * Last size the display and the configuration agreed on.
+     * A guessed size is not stored here: [OverlayGeometry.resolveScreenSize]
+     * uses this to tell a stale cold-start reading from a real rotation.
+     */
+    private val agreeLock = Any()
+    private var agreedW = 0
+    private var agreedH = 0
+
+    fun realSize(context: Context, configuration: Configuration? = null): Pair<Int, Int> {
         val live = liveDisplaySize(context)
-        val fallback = windowMetricsSize(context)
-        return OverlayGeometry.preferLiveSize(live.first, live.second, fallback.first, fallback.second)
+        var config = configurationSize(context, configuration)
+        if (config.first <= 1 || config.second <= 1) {
+            config = windowMetricsSize(context)
+        }
+        return synchronized(agreeLock) {
+            val resolved = OverlayGeometry.resolveScreenSize(
+                live.first, live.second, config.first, config.second, agreedW, agreedH
+            )
+            if (OverlayGeometry.sameAspect(live.first, live.second, config.first, config.second)) {
+                agreedW = resolved.first
+                agreedH = resolved.second
+            }
+            resolved
+        }
     }
 
     fun screenSize(context: Context): ScreenSize {
@@ -94,6 +116,25 @@ object ScreenMetrics {
             @Suppress("DEPRECATION")
             display.getRealSize(point)
             point.x to point.y
+        } catch (_: Exception) {
+            0 to 0
+        }
+    }
+
+    /**
+     * Current configuration size in pixels. This updates inside
+     * [android.app.Service.onConfigurationChanged] even when [Display.getRealSize]
+     * is still the orientation the process started in.
+     */
+    private fun configurationSize(context: Context, configuration: Configuration?): Pair<Int, Int> {
+        return try {
+            val c = configuration ?: context.resources.configuration
+            val wDp = c.screenWidthDp
+            val hDp = c.screenHeightDp
+            if (wDp <= 0 || hDp <= 0) return 0 to 0
+            val density = context.resources.displayMetrics.density
+            if (density <= 0f) return 0 to 0
+            (wDp * density).toInt() to (hDp * density).toInt()
         } catch (_: Exception) {
             0 to 0
         }

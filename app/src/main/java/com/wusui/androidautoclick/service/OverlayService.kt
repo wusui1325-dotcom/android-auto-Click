@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
+import android.provider.Settings
 import android.os.IBinder
 import android.os.Looper
 import android.text.InputType
@@ -40,8 +41,11 @@ import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.LayoutOffset
+import com.wusui.androidautoclick.overlay.OffscreenEdge
 import com.wusui.androidautoclick.overlay.OverlayGeometry
+import com.wusui.androidautoclick.overlay.PointRef
 import com.wusui.androidautoclick.overlay.ScreenMetrics
+import com.wusui.androidautoclick.overlay.ScreenSize
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.ui.FlatIconView
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +75,7 @@ class OverlayService : Service() {
 
         const val ACTION_SHOW = "show"
         const val ACTION_HIDE = "hide"
+        const val ACTION_RECENTER = "recenter"
         const val EXTRA_TYPE = "session_type"
         private const val MARKER_ALPHA = 0.75f
     }
@@ -78,10 +83,24 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private var barView: View? = null
     private var barParams: WindowManager.LayoutParams? = null
-    /** Visual center of the control bar (screen coords). */
+    /** LayoutParams-space center of the control bar. Visual center is this plus [layoutOffset]. */
     private var barCenterX = 0f
     private var barCenterY = 0f
     private var barCenterInited = false
+    /** Where the bar sits as a fraction of the screen it was last placed on. */
+    private var anchorX = 0.2f
+    private var anchorY = 0.16f
+    private var anchorReady = false
+    private var forceAnchor = false
+    private var draggingBar = false
+    private var rotatedDuringGesture = false
+    private var configOverride: Configuration? = null
+    private var settleStep = 0
+    private var settleGen = 0
+    private var correctionCount = 0
+    private var dockView: TextView? = null
+    private var dockParams: WindowManager.LayoutParams? = null
+    private var lastOffscreenToastCount = 0
     private var expanded = true
     private var barAnimating = false
     private val markers = mutableMapOf<String, Pair<View, WindowManager.LayoutParams>>()
@@ -103,7 +122,7 @@ class OverlayService : Service() {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
         override fun onDisplayChanged(displayId: Int) {
-            mainHandler.post { handleDisplayChanged() }
+            mainHandler.post { requestSettle() }
         }
     }
 
@@ -173,7 +192,139 @@ class OverlayService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        handleDisplayChanged()
+        configOverride = Configuration(newConfig)
+        requestSettle()
+    }
+
+    private val settleDelays = intArrayOf(0, 48, 160, 360, 700)
+    private val settleRunnable: Runnable = object : Runnable {
+        override fun run() {
+            val step = settleStep
+            settleFrame(allowCorrection = step >= 2)
+            if (settleStep < settleDelays.size - 1) {
+                settleStep++
+                mainHandler.postDelayed(this, settleDelays[settleStep].toLong())
+            }
+        }
+    }
+
+    private fun requestSettle() {
+        settleGen++
+        settleStep = 0
+        correctionCount = 0
+        mainHandler.removeCallbacks(settleRunnable)
+        mainHandler.post(settleRunnable)
+    }
+
+    /**
+     * Re-read the screen and keep the bar on the same relative spot.
+     * Early passes often still see the cold-start size; later passes correct
+     * a window the system left outside the new viewport.
+     */
+    private fun settleFrame(allowCorrection: Boolean) {
+        val (sw, sh) = screenSize()
+        val dpi = resources.displayMetrics.densityDpi
+        val rot = ScreenMetrics.rotation(this)
+        val changed = sw != lastScreenW || sh != lastScreenH || dpi != lastDensityDpi || rot != lastRotation
+        if (draggingBar || draggingMarker) {
+            if (changed) rotatedDuringGesture = true
+            return
+        }
+        val bv = barView
+        val bp = barParams
+        if (changed || forceAnchor) {
+            if (changed) {
+                layoutOffset = LayoutOffset()
+                offsetCalibrated = false
+                lastScreenW = sw
+                lastScreenH = sh
+                lastDensityDpi = dpi
+                lastRotation = rot
+                RootClickBackend.notifyScreenSize(sw, sh, rot)
+                dismissPopup()
+            }
+            if (bv != null && bp != null && anchorReady) {
+                if (changed) {
+                    val fitted = fitBarWindow(bv, bp)
+                    barW = fitted.first
+                    barH = fitted.second
+                }
+                val cut = ScreenMetrics.cutoutInsets(this)
+                val (cx, cy) = OverlayGeometry.placeAnchoredBar(
+                    anchorX, anchorY,
+                    barW.coerceAtLeast(1), barH.coerceAtLeast(1),
+                    sw, sh, layoutOffset,
+                    safeLeft = cut.left, safeTop = cut.top, safeRight = cut.right, safeBottom = cut.bottom
+                )
+                barCenterX = cx
+                barCenterY = cy
+            }
+            forceAnchor = false
+        }
+        if (bv != null && bp != null) {
+            val knownW = if (changed) barW else 0
+            val knownH = if (changed) barH else 0
+            applyBarCenter(bv, bp, knownW, knownH)
+            if (allowCorrection) {
+                val gen = settleGen
+                bv.post { correctBarLocation(bv, bp, gen) }
+            }
+        }
+        if (changed && !draggingMarker) {
+            refreshMarkers()
+        } else {
+            refreshOffscreenDock()
+        }
+        val over = configOverride
+        if (over != null &&
+            resources.configuration.orientation == over.orientation &&
+            resources.configuration.screenWidthDp == over.screenWidthDp &&
+            resources.configuration.screenHeightDp == over.screenHeightDp
+        ) {
+            configOverride = null
+        }
+    }
+
+    private fun correctBarLocation(view: View, params: WindowManager.LayoutParams, gen: Int) {
+        if (gen != settleGen || draggingBar || draggingMarker || correctionCount >= 2) return
+        if (view.width <= 0 || view.height <= 0) return
+        try {
+            val loc = IntArray(2)
+            view.getLocationOnScreen(loc)
+            if (!OverlayGeometry.isUsableLocationOnScreen(
+                    loc[0], loc[1], params.x, params.y, view.width, view.height
+                )
+            ) {
+                return
+            }
+            val (sw, sh) = screenSize()
+            val cut = ScreenMetrics.cutoutInsets(this)
+            val (dx, dy) = OverlayGeometry.viewCorrection(
+                loc[0], loc[1], view.width, view.height, sw, sh,
+                cut.left, cut.top, cut.right, cut.bottom
+            )
+            if (dx == 0 && dy == 0) return
+            correctionCount++
+            barCenterX += dx
+            barCenterY += dy
+            params.x += dx
+            params.y += dy
+            windowManager.updateViewLayout(view, params)
+            syncAnchor(sw, sh)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun syncAnchor(sw: Int, sh: Int) {
+        if (sw <= 1 || sh <= 1) return
+        val (ax, ay) = OverlayGeometry.captureAnchor(
+            barCenterX + layoutOffset.x,
+            barCenterY + layoutOffset.y,
+            sw, sh
+        )
+        anchorX = ax
+        anchorY = ay
+        anchorReady = true
     }
 
     private fun rememberScreen() {
@@ -183,43 +334,6 @@ class OverlayService : Service() {
         lastDensityDpi = resources.displayMetrics.densityDpi
         lastRotation = ScreenMetrics.rotation(this)
         RootClickBackend.notifyScreenSize(sw, sh, lastRotation)
-    }
-
-    /**
-     * Orientation, size, density, or [Display] rotation changed (including
-     * 180° / left-right landscape flips where width and height stay the same).
-     * Reset X/Y calibration, clamp the control bar into the cutout-safe area,
-     * refresh markers at their stored screen pixels (do not remap scheme
-     * coordinates), and dismiss popups that would be off-screen.
-     */
-    private fun handleDisplayChanged() {
-        val (sw, sh) = screenSize()
-        val dpi = resources.displayMetrics.densityDpi
-        val rot = ScreenMetrics.rotation(this)
-        if (sw == lastScreenW && sh == lastScreenH && dpi == lastDensityDpi && rot == lastRotation) return
-        lastScreenW = sw
-        lastScreenH = sh
-        lastDensityDpi = dpi
-        lastRotation = rot
-        layoutOffset = LayoutOffset()
-        offsetCalibrated = false
-        RootClickBackend.notifyScreenSize(sw, sh, rot)
-        val bv = barView
-        val bp = barParams
-        if (bv != null && bp != null) {
-            applyBarCenter(bv, bp)
-        }
-        dismissPopup()
-        markersDirty = true
-        if (!draggingMarker) {
-            markersDirty = false
-            refreshMarkers()
-        }
-        val outside = OverlayGeometry.countPointsOutside(
-            AppStore.orderedNodes().map { it.x to it.y },
-            com.wusui.androidautoclick.overlay.ScreenSize(sw, sh)
-        )
-        if (outside > 0) toast(s(R.string.toast_points_offscreen, outside))
     }
 
     /**
@@ -244,8 +358,12 @@ class OverlayService : Service() {
             }
             val next = OverlayGeometry.offsetFromLocation(loc[0], loc[1], bp.x, bp.y)
             if (offsetCalibrated && next == layoutOffset) return true
+            val old = layoutOffset
             layoutOffset = next
             offsetCalibrated = true
+            val (nx, ny) = OverlayGeometry.retargetCenterForOffset(barCenterX, barCenterY, old, next)
+            barCenterX = nx
+            barCenterY = ny
             applyBarCenter(bv, bp)
             true
         } catch (_: Exception) {
@@ -275,8 +393,12 @@ class OverlayService : Service() {
                 }
                 val next = OverlayGeometry.offsetFromLocation(loc[0], loc[1], params.x, params.y)
                 if (offsetCalibrated && next == layoutOffset) return@post
+                val old = layoutOffset
                 layoutOffset = next
                 offsetCalibrated = true
+                val (nx, ny) = OverlayGeometry.retargetCenterForOffset(barCenterX, barCenterY, old, next)
+                barCenterX = nx
+                barCenterY = ny
                 val bv = barView
                 val bp = barParams
                 if (bv != null && bp != null) {
@@ -319,6 +441,13 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_HIDE -> closeAll()
+            ACTION_RECENTER -> {
+                anchorX = 0.18f
+                anchorY = 0.14f
+                anchorReady = true
+                forceAnchor = true
+                requestSettle()
+            }
             else -> {
                 startFg()
                 val typeName = intent?.getStringExtra(EXTRA_TYPE)
@@ -334,6 +463,7 @@ class OverlayService : Service() {
                     AppStore.beginSession(SessionType.SINGLE, metricsContext = this)
                 }
                 showBar()
+                requestSettle()
                 markersDirty = true
                 mainHandler.removeCallbacks(pulse)
                 mainHandler.post(pulse)
@@ -347,6 +477,7 @@ class OverlayService : Service() {
         ClickEngine.stopRecording()
         AppStore.endSession()
         dismissPopup()
+        removeDock()
         removeBar()
         clearMarkers()
         mainHandler.removeCallbacksAndMessages(null)
@@ -388,7 +519,7 @@ class OverlayService : Service() {
         }
     }
 
-    private fun screenSize(): Pair<Int, Int> = ScreenMetrics.realSize(this)
+    private fun screenSize(): Pair<Int, Int> = ScreenMetrics.realSize(this, configOverride)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -423,14 +554,21 @@ class OverlayService : Service() {
     private var barW = 0
     private var barH = 0
 
-    private fun applyBarCenter(view: View, params: WindowManager.LayoutParams) {
+    private fun applyBarCenter(
+        view: View,
+        params: WindowManager.LayoutParams,
+        knownW: Int = 0,
+        knownH: Int = 0
+    ) {
         val w = when {
+            knownW > 0 -> knownW
             view.width > 0 -> view.width
             view.measuredWidth > 0 -> view.measuredWidth
             barW > 0 -> barW
             else -> dp(120)
         }
         val h = when {
+            knownH > 0 -> knownH
             view.height > 0 -> view.height
             view.measuredHeight > 0 -> view.measuredHeight
             barH > 0 -> barH
@@ -455,10 +593,62 @@ class OverlayService : Service() {
             windowManager.updateViewLayout(view, params)
         } catch (_: Exception) {
         }
+        syncAnchor(sw, sh)
+    }
+
+    /**
+     * Cap the bar window to the safe area so a wide or tall bar scrolls
+     * instead of leaving Close past the short edge.
+     */
+    private fun fitBarWindow(host: View, params: WindowManager.LayoutParams): Pair<Int, Int> {
+        val shell = host as? DragShell
+        val content = if (shell != null && shell.childCount > 0) shell.getChildAt(0) else host
+        val row = when (content) {
+            is ScrollView -> if (content.childCount > 0) content.getChildAt(0) else content
+            is HorizontalScrollView -> if (content.childCount > 0) content.getChildAt(0) else content
+            else -> content
+        }
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val desiredW = row.measuredWidth.coerceAtLeast(1)
+        val desiredH = row.measuredHeight.coerceAtLeast(1)
+        val (sw, sh) = screenSize()
+        val cut = ScreenMetrics.cutoutInsets(this)
+        val (capW, capH) = OverlayGeometry.barWindowSize(
+            desiredW, desiredH, sw, sh, cut.left, cut.top, cut.right, cut.bottom, dp(8)
+        )
+        val capWidth = desiredW > capW
+        val capHeight = desiredH > capH
+        if (content !== host) {
+            val lp = (content.layoutParams as? FrameLayout.LayoutParams)
+                ?: FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            lp.width = if (capWidth) capW else FrameLayout.LayoutParams.WRAP_CONTENT
+            lp.height = if (capHeight) capH else FrameLayout.LayoutParams.WRAP_CONTENT
+            content.layoutParams = lp
+        }
+        params.width = if (capWidth) capW else WindowManager.LayoutParams.WRAP_CONTENT
+        params.height = if (capHeight) capH else WindowManager.LayoutParams.WRAP_CONTENT
+        if (content is ScrollView) content.isVerticalScrollBarEnabled = capHeight
+        if (content is HorizontalScrollView) content.isHorizontalScrollBarEnabled = capWidth
+        return (if (capWidth) capW else desiredW) to (if (capHeight) capH else desiredH)
+    }
+
+    private fun animationsEnabled(): Boolean {
+        return try {
+            Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        } catch (_: Exception) {
+            true
+        }
     }
 
     private fun rebuildBar(animated: Boolean = false) {
-        if (barAnimating && animated) return
+        val motion = animated && animationsEnabled()
+        if (barAnimating && motion) return
         val st = ClickEngine.status.value
         val vertical = AppStore.barVertical.value
         val sizeIdx = AppStore.barSize.value
@@ -466,7 +656,7 @@ class OverlayService : Service() {
             "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|$vertical|$sizeIdx"
 
         val oldHost = barView
-        if (animated && oldHost != null) {
+        if (motion && oldHost != null) {
             barAnimating = true
             oldHost.animate().cancel()
             oldHost.animate()
@@ -485,7 +675,7 @@ class OverlayService : Service() {
             oldHost?.animate()?.cancel()
             oldHost?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
             barView = null
-            mountBar(enterAnim = animated)
+            mountBar(enterAnim = motion)
         }
     }
 
@@ -497,9 +687,14 @@ class OverlayService : Service() {
         fun sdp(v: Int) = (dp(v) * scale).toInt().coerceAtLeast(1)
 
         if (!barCenterInited) {
-            barCenterX = dp(12) + dp(120).toFloat()
-            barCenterY = dp(140) + dp(28).toFloat()
+            val (sw0, sh0) = screenSize()
+            anchorX = 0.2f
+            anchorY = 0.16f
+            val (vx, vy) = OverlayGeometry.visualFromAnchor(anchorX, anchorY, sw0, sh0)
+            barCenterX = vx
+            barCenterY = vy
             barCenterInited = true
+            anchorReady = true
         }
 
         val row = LinearLayout(this).apply {
@@ -606,26 +801,49 @@ class OverlayService : Service() {
             }
         }
 
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val desiredW = row.measuredWidth.coerceAtLeast(1)
+        val desiredH = row.measuredHeight.coerceAtLeast(1)
+        val (swNow, shNow) = screenSize()
+        val cutNow = ScreenMetrics.cutoutInsets(this)
+        val (winW, winH) = OverlayGeometry.barWindowSize(
+            desiredW, desiredH, swNow, shNow,
+            cutNow.left, cutNow.top, cutNow.right, cutNow.bottom, dp(8)
+        )
+        val capW = desiredW > winW
+        val capH = desiredH > winH
+        barW = if (capW) winW else desiredW
+        barH = if (capH) winH else desiredH
+
         val content: View = when {
             expanded && vertical -> ScrollView(this).apply {
-                isVerticalScrollBarEnabled = false
+                isVerticalScrollBarEnabled = capH
                 addView(row)
             }
             expanded && !vertical -> HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = capW
                 addView(row)
             }
             else -> row
+        }
+        if (capW || capH) {
+            content.layoutParams = FrameLayout.LayoutParams(
+                if (capW) winW else FrameLayout.LayoutParams.WRAP_CONTENT,
+                if (capH) winH else FrameLayout.LayoutParams.WRAP_CONTENT
+            )
         }
 
         val host = DragShell(this).apply { addView(content) }
 
         val lp = baseLp(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT
+            if (capW) winW else WindowManager.LayoutParams.WRAP_CONTENT,
+            if (capH) winH else WindowManager.LayoutParams.WRAP_CONTENT
         ).apply {
-            x = (barCenterX - dp(60)).toInt()
-            y = (barCenterY - dp(24)).toInt()
+            x = (barCenterX - barW / 2f).toInt()
+            y = (barCenterY - barH / 2f).toInt()
         }
         wireBarDrag(host, lp)
         try {
@@ -694,9 +912,17 @@ class OverlayService : Service() {
      */
     private fun wireBarDrag(shell: DragShell, params: WindowManager.LayoutParams) {
         shell.onDrag = { dx, dy ->
+            draggingBar = true
             barCenterX = shell.downCenterX + dx
             barCenterY = shell.downCenterY + dy
             applyBarCenter(shell, params)
+        }
+        shell.onDragEnd = {
+            draggingBar = false
+            if (rotatedDuringGesture) {
+                rotatedDuringGesture = false
+                requestSettle()
+            }
         }
         shell.captureDownCenter = {
             shell.downCenterX = barCenterX
@@ -710,6 +936,7 @@ class OverlayService : Service() {
      */
     private class DragShell(context: android.content.Context) : FrameLayout(context) {
         var onDrag: ((dx: Float, dy: Float) -> Unit)? = null
+        var onDragEnd: (() -> Unit)? = null
         var captureDownCenter: (() -> Unit)? = null
         var downCenterX = 0f
         var downCenterY = 0f
@@ -746,6 +973,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val was = dragging
                     dragging = false
+                    if (was) onDragEnd?.invoke()
                     return was
                 }
             }
@@ -774,7 +1002,9 @@ class OverlayService : Service() {
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val was = dragging
                     dragging = false
+                    if (was) onDragEnd?.invoke()
                     return true
                 }
             }
@@ -826,6 +1056,7 @@ class OverlayService : Service() {
         }
         clearMarkers()
         AppStore.orderedNodes().forEach { addMarker(it) }
+        refreshOffscreenDock()
     }
 
     private fun addMarker(node: TouchNode) {
@@ -981,6 +1212,7 @@ class OverlayService : Service() {
                             try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
                         }
                         draggingMarker = false
+                        finishMarkerGesture()
                         // Do not calibrateFrom + refreshMarkers on finger-up:
                         // a first-offset calibration here is what still
                         // jumped ↑N after 3.0.10.
@@ -999,6 +1231,7 @@ class OverlayService : Service() {
                             try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
                         }
                         draggingMarker = false
+                        finishMarkerGesture()
                         true
                     }
                     else -> false
@@ -1337,6 +1570,198 @@ class OverlayService : Service() {
         if (err.isBlank()) lastToastedError = ""
     }
 
+    private fun finishMarkerGesture() {
+        if (rotatedDuringGesture) {
+            rotatedDuringGesture = false
+            requestSettle()
+        } else {
+            refreshOffscreenDock()
+        }
+    }
+
+    private fun edgeArrow(edge: OffscreenEdge): String = when (edge) {
+        OffscreenEdge.LEFT -> "←"
+        OffscreenEdge.TOP -> "↑"
+        OffscreenEdge.RIGHT -> "→"
+        OffscreenEdge.BOTTOM -> "↓"
+    }
+
+    private fun edgeName(edge: OffscreenEdge): String = s(
+        when (edge) {
+            OffscreenEdge.LEFT -> R.string.edge_left
+            OffscreenEdge.TOP -> R.string.edge_top
+            OffscreenEdge.RIGHT -> R.string.edge_right
+            OffscreenEdge.BOTTOM -> R.string.edge_bottom
+        }
+    )
+
+    private fun kindName(kind: NodeKind): String = s(
+        when (kind) {
+            NodeKind.CLICK -> R.string.kind_click
+            NodeKind.DRAG_START -> R.string.kind_drag_start
+            NodeKind.DRAG_END -> R.string.kind_drag_end
+        }
+    )
+
+    private fun refreshOffscreenDock() {
+        if (draggingMarker) return
+        val (sw, sh) = screenSize()
+        val nodes = AppStore.orderedNodes()
+        val marks = OverlayGeometry.marksOutside(
+            nodes.map { PointRef(it.id, it.order, it.x, it.y) },
+            ScreenSize(sw, sh)
+        )
+        if (marks.isEmpty() || sw <= 1 || sh <= 1) {
+            removeDock()
+            lastOffscreenToastCount = 0
+            return
+        }
+        val edge = OverlayGeometry.dominantEdge(marks)
+        val label = s(R.string.dock_offscreen, edgeArrow(edge), marks.size)
+        val tv = dockView ?: TextView(this).apply {
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(Color.parseColor("#F2F2F7"))
+                setStroke(dp(2), Color.parseColor("#1D1D1F"))
+            }
+            setOnClickListener { showOffscreenPanel() }
+        }
+        tv.text = label
+        if (dockView == null) {
+            val lp = baseLp(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT
+            )
+            try {
+                windowManager.addView(tv, lp)
+                dockView = tv
+                dockParams = lp
+            } catch (_: Exception) {
+                return
+            }
+        }
+        tv.post {
+            val p = dockParams ?: return@post
+            if (tv.width <= 0 || tv.height <= 0) return@post
+            val (x, y) = OverlayGeometry.dockTopLeft(
+                edge, sw, sh, tv.width, tv.height, ScreenMetrics.cutoutInsets(this), dp(12)
+            )
+            p.x = x - layoutOffset.x
+            p.y = y - layoutOffset.y
+            try { windowManager.updateViewLayout(tv, p) } catch (_: Exception) {}
+        }
+        if (lastOffscreenToastCount != marks.size) {
+            lastOffscreenToastCount = marks.size
+            Toast.makeText(this, s(R.string.toast_points_offscreen, marks.size), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun removeDock() {
+        dockView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        dockView = null
+        dockParams = null
+    }
+
+    private fun showOffscreenPanel() {
+        val (sw, sh) = screenSize()
+        val nodes = AppStore.orderedNodes()
+        val marks = OverlayGeometry.marksOutside(
+            nodes.map { PointRef(it.id, it.order, it.x, it.y) },
+            ScreenSize(sw, sh)
+        )
+        if (marks.isEmpty()) {
+            removeDock()
+            return
+        }
+        val source = AppStore.reflowSource(sw, sh)
+        showPanel(s(R.string.radar_off_title, marks.size)) {
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.radar_off_body)
+                setTextColor(Color.parseColor("#6E6E73"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, 0, 0, dp(8))
+            })
+            if (source != null) {
+                addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.reflow_hint)
+                    setTextColor(Color.parseColor("#6E6E73"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setPadding(0, 0, 0, dp(6))
+                })
+                addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.action_reflow)
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.parseColor("#1D1D1F"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(8), 0, dp(8))
+                    setOnClickListener {
+                        val ok = AppStore.reflowPointsTo(sw, sh)
+                        dismissPopup()
+                        toast(s(if (ok) R.string.toast_reflowed else R.string.toast_reflow_skip))
+                    }
+                })
+            } else {
+                addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.reflow_unavailable)
+                    setTextColor(Color.parseColor("#6E6E73"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setPadding(0, 0, 0, dp(6))
+                })
+            }
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.action_pull_all)
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(8), 0, dp(10))
+                setOnClickListener {
+                    val n = AppStore.pullAllOnto(sw, sh)
+                    dismissPopup()
+                    if (n > 0) toast(s(R.string.toast_pulled, n))
+                }
+            })
+            marks.forEach { mark ->
+                val node = nodes.find { it.id == mark.id }
+                val row = LinearLayout(this@OverlayService).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(6), 0, dp(6))
+                }
+                row.addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.radar_point_line, mark.order, kindName(node?.kind ?: NodeKind.CLICK))
+                    setTextColor(Color.parseColor("#1D1D1F"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                })
+                row.addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.radar_point_xy, mark.x.toInt(), mark.y.toInt()) +
+                        " · " + s(R.string.radar_point_off, edgeName(mark.edge), mark.overflowPx)
+                    setTextColor(Color.parseColor("#6E6E73"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setPadding(0, dp(2), 0, 0)
+                })
+                row.addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.action_pull_one)
+                    setTextColor(Color.parseColor("#1D1D1F"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(4), 0, 0)
+                    setOnClickListener {
+                        if (AppStore.pullNodeOnto(mark.id, sw, sh)) {
+                            dismissPopup()
+                            toast(s(R.string.toast_pulled, 1))
+                        }
+                    }
+                })
+                addView(row)
+            }
+        }
+    }
+
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
@@ -1347,6 +1772,7 @@ class OverlayService : Service() {
         observeJob?.cancel()
         scope?.cancel()
         dismissPopup()
+        removeDock()
         removeBar()
         clearMarkers()
         mainHandler.removeCallbacksAndMessages(null)
