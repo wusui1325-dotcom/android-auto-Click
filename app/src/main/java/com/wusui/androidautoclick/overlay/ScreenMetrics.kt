@@ -26,6 +26,19 @@ object ScreenMetrics {
         return OverlayGeometry.preferLiveSize(live.first, live.second, fallback.first, fallback.second)
     }
 
+    /**
+     * Frame used when placing a duplicated point. Prefer [Display.getRealSize];
+     * if that size disagrees in orientation with the configuration frame,
+     * use configuration pixels instead.
+     */
+    fun frameForDuplicate(context: Context): Pair<Int, Int> {
+        val live = liveDisplaySize(context)
+        val config = configurationSize(context)
+        return PointDuplicate.frameForDuplicate(
+            live.first, live.second, config.first, config.second
+        )
+    }
+
     fun screenSize(context: Context): ScreenSize {
         val (w, h) = realSize(context)
         return ScreenSize(w, h)
@@ -94,6 +107,16 @@ object ScreenMetrics {
             @Suppress("DEPRECATION")
             display.getRealSize(point)
             point.x to point.y
+        } catch (_: Exception) {
+            0 to 0
+        }
+    }
+
+    /** Configuration / Resources pixel size (orientation follows Configuration). */
+    private fun configurationSize(context: Context): Pair<Int, Int> {
+        return try {
+            val dm = context.resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
         } catch (_: Exception) {
             0 to 0
         }

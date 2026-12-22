@@ -8,6 +8,7 @@ import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
+import com.wusui.androidautoclick.overlay.PointDuplicate
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -142,6 +143,20 @@ object AppStore {
 
     fun setDeleteMode(on: Boolean) {
         _deleteMode.value = on
+    }
+
+    /**
+     * Append a copy of [id] with the same interval, tap duration, click count,
+     * and kind. The copy is offset +24,+24 and clamped inside [screenW]×[screenH].
+     * The original and every other point stay put.
+     */
+    fun duplicateNode(id: String, screenW: Int, screenH: Int): TouchNode? {
+        val source = _nodes.value.find { it.id == id } ?: return null
+        val next = (_nodes.value.maxOfOrNull { it.order } ?: 0) + 1
+        val copy = PointDuplicate.copyOf(source, screenW, screenH, next)
+        _nodes.update { it + copy }
+        renumber()
+        return _nodes.value.find { it.id == copy.id } ?: copy
     }
 
     fun addClickPoint(x: Float, y: Float): TouchNode {
