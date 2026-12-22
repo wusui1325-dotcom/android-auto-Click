@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
@@ -71,6 +72,7 @@ class OverlayService : Service() {
 
         const val ACTION_SHOW = "show"
         const val ACTION_HIDE = "hide"
+        const val ACTION_FIND_BAR = "com.wusui.androidautoclick.action.FIND_BAR"
         const val EXTRA_TYPE = "session_type"
         private const val MARKER_ALPHA = 0.75f
     }
@@ -320,6 +322,15 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_HIDE -> closeAll()
+            ACTION_FIND_BAR -> {
+                startFg()
+                if (barView == null) {
+                    showBar()
+                    barView?.post { findBarNow() }
+                } else {
+                    findBarNow()
+                }
+            }
             else -> {
                 startFg()
                 val typeName = intent?.getStringExtra(EXTRA_TYPE)
@@ -390,6 +401,87 @@ class OverlayService : Service() {
     }
 
     private fun screenSize(): Pair<Int, Int> = ScreenMetrics.realSize(this)
+
+    /**
+     * Move the existing bar into the current screen. Size is read now, not from
+     * the last display callback. Click points are left where they are.
+     */
+    private fun findBarNow() {
+        val view = barView ?: return
+        val params = barParams ?: return
+        val w = when {
+            view.width > 0 -> view.width
+            barW > 0 -> barW
+            else -> dp(120)
+        }
+        val h = when {
+            view.height > 0 -> view.height
+            barH > 0 -> barH
+            else -> dp(48)
+        }
+        val display = realSizeNow()
+        val frame = configurationFrameNow()
+        val config = resources.configuration
+        val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+            frame.first > frame.second
+        val rect = OverlayGeometry.findBarRect(
+            displayW = display.first,
+            displayH = display.second,
+            configW = frame.first,
+            configH = frame.second,
+            configLandscape = landscape,
+            barW = w,
+            barH = h,
+            statusInsetTop = ScreenMetrics.cutoutInsets(this).top
+        )
+        barW = w
+        barH = h
+        // barCenter is the LayoutParams center applyBarCenter writes; screen
+        // position is that center plus the layout-to-screen offset.
+        barCenterX = rect.left + w / 2f - layoutOffset.x
+        barCenterY = rect.top + h / 2f - layoutOffset.y
+        params.x = (barCenterX - w / 2f).toInt()
+        params.y = (barCenterY - h / 2f).toInt()
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** [android.view.Display.getRealSize] at the moment the user asks. */
+    private fun realSizeNow(): Pair<Int, Int> {
+        val point = Point()
+        return try {
+            val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return 0 to 0
+            @Suppress("DEPRECATION")
+            current.getRealSize(point)
+            point.x to point.y
+        } catch (_: Exception) {
+            0 to 0
+        }
+    }
+
+    /** Pixel frame implied by the configuration at tap time. */
+    private fun configurationFrameNow(): Pair<Int, Int> {
+        val config = resources.configuration
+        val density = resources.displayMetrics.density
+        val w = if (config.screenWidthDp > 0 && density > 0f) {
+            (config.screenWidthDp * density).toInt()
+        } else {
+            resources.displayMetrics.widthPixels
+        }
+        val h = if (config.screenHeightDp > 0 && density > 0f) {
+            (config.screenHeightDp * density).toInt()
+        } else {
+            resources.displayMetrics.heightPixels
+        }
+        return w to h
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

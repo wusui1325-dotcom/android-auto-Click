@@ -58,6 +58,7 @@
 
     <string name="action_start">開始</string>
     <string name="action_stop">停止</string>
+    <string name="action_find_bar">找回浮標</string>
     <string name="action_add_point">加點</string>
     <string name="action_drag">拖拽</string>
     <string name="action_delete">刪除</string>

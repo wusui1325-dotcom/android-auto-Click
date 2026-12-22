@@ -63,12 +63,18 @@ object ClickNotification {
             Intent(context, EngineActionReceiver::class.java).setAction(EngineActionReceiver.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val findBar = PendingIntent.getForegroundService(
+            context, 4,
+            Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_FIND_BAR),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(context, CHANNEL_OVERLAY)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle(s(context, R.string.app_name))
             .setContentText(body)
             .setContentIntent(launch)
             .addAction(0, s(context, R.string.action_stop), stop)
+            .addAction(0, s(context, R.string.action_find_bar), findBar)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

@@ -58,6 +58,7 @@
 
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
+    <string name="action_find_bar">Find bar</string>
     <string name="action_add_point">Add</string>
     <string name="action_drag">Drag</string>
     <string name="action_delete">Delete</string>
