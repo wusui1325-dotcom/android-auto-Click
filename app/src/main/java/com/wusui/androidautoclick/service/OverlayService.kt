@@ -1170,20 +1170,18 @@ class OverlayService : Service() {
                     toast(s(R.string.toast_node_updated, live.order))
                 }
             })
-            if (AppStore.sessionType.value != SessionType.SINGLE) {
-                addView(TextView(this@OverlayService).apply {
-                    text = s(R.string.action_delete_node)
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.parseColor("#FF3B30"))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setPadding(0, dp(12), 0, 0)
-                    setOnClickListener {
-                        AppStore.removeNodeOrGroup(live.id)
-                        dismissPopup()
-                        rebuildBar()
-                    }
-                })
-            }
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.action_delete_node)
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#FF3B30"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding(0, dp(12), 0, 0)
+                setOnClickListener {
+                    AppStore.removeNodeOrGroup(live.id)
+                    dismissPopup()
+                    rebuildBar()
+                }
+            })
         }
     }
 
