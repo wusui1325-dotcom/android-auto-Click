@@ -94,13 +94,16 @@ class OverlayService : Service() {
     private var forceAnchor = false
     private var draggingBar = false
     private var rotatedDuringGesture = false
+    /** Screen the active bar drag was last expressed in. */
+    private var dragFrameW = 0
+    private var dragFrameH = 0
     private var configOverride: Configuration? = null
     private var settleStep = 0
     private var settleGen = 0
     private var correctionCount = 0
-    private var dockView: TextView? = null
-    private var dockParams: WindowManager.LayoutParams? = null
+    private val docks = LinkedHashMap<OffscreenEdge, Pair<TextView, WindowManager.LayoutParams>>()
     private var lastOffscreenToastCount = 0
+    private var markerGesture: MarkerGesture? = null
     private var expanded = true
     private var barAnimating = false
     private val markers = mutableMapOf<String, Pair<View, WindowManager.LayoutParams>>()
@@ -226,8 +229,46 @@ class OverlayService : Service() {
         val dpi = resources.displayMetrics.densityDpi
         val rot = ScreenMetrics.rotation(this)
         val changed = sw != lastScreenW || sh != lastScreenH || dpi != lastDensityDpi || rot != lastRotation
-        if (draggingBar || draggingMarker) {
-            if (changed) rotatedDuringGesture = true
+        // Playback and recording do not take this branch: only a finger that is
+        // still down has to rebase its own gesture. The bar still leaves the old frame.
+        if (draggingBar && changed) {
+            rebaseBarDrag((barView as? DragShell)?.lastRawX ?: 0f, (barView as? DragShell)?.lastRawY ?: 0f)
+            lastScreenW = sw
+            lastScreenH = sh
+            lastDensityDpi = dpi
+            lastRotation = rot
+            RootClickBackend.notifyScreenSize(sw, sh, rot)
+            dismissPopup()
+            rotatedDuringGesture = true
+            refreshOffscreenDock()
+            return
+        }
+        if (draggingMarker && changed) {
+            val bv = barView
+            val bp = barParams
+            if (bv != null && bp != null && anchorReady) {
+                layoutOffset = LayoutOffset()
+                offsetCalibrated = false
+                val cut = ScreenMetrics.cutoutInsets(this)
+                val (cx, cy) = OverlayGeometry.placeAnchoredBar(
+                    anchorX, anchorY,
+                    barW.coerceAtLeast(1), barH.coerceAtLeast(1),
+                    sw, sh, LayoutOffset(),
+                    safeLeft = cut.left, safeTop = cut.top, safeRight = cut.right, safeBottom = cut.bottom
+                )
+                barCenterX = cx
+                barCenterY = cy
+                applyBarCenter(bv, bp, barW, barH)
+            }
+            val g = markerGesture
+            rebaseMarkerGesture(g?.lastRawX ?: 0f, g?.lastRawY ?: 0f)
+            lastScreenW = sw
+            lastScreenH = sh
+            lastDensityDpi = dpi
+            lastRotation = rot
+            RootClickBackend.notifyScreenSize(sw, sh, rot)
+            dismissPopup()
+            rotatedDuringGesture = true
             return
         }
         val bv = barView
@@ -325,6 +366,64 @@ class OverlayService : Service() {
         anchorX = ax
         anchorY = ay
         anchorReady = true
+    }
+
+    /**
+     * Rotation landed while the bar drag was still down. Continue from the same
+     * fraction of the new screen, and reset the pointer origin so the next
+     * delta is not added to the portrait center.
+     */
+    private fun rebaseBarDrag(rawX: Float, rawY: Float) {
+        val shell = barView as? DragShell ?: return
+        val (sw, sh) = screenSize()
+        val fromW = dragFrameW
+        val fromH = dragFrameH
+        if (fromW <= 1 || fromH <= 1 || sw <= 1 || sh <= 1) return
+        if (OverlayGeometry.sameScreen(sw, sh, fromW, fromH)) return
+        val visX = barCenterX + layoutOffset.x
+        val visY = barCenterY + layoutOffset.y
+        val cut = ScreenMetrics.cutoutInsets(this)
+        val rebased = OverlayGeometry.rebaseBarCenter(
+            visX, visY, fromW, fromH, sw, sh,
+            barW.coerceAtLeast(1), barH.coerceAtLeast(1),
+            LayoutOffset(),
+            safeLeft = cut.left, safeTop = cut.top, safeRight = cut.right, safeBottom = cut.bottom
+        )
+        layoutOffset = LayoutOffset()
+        offsetCalibrated = false
+        barCenterX = rebased.centerX
+        barCenterY = rebased.centerY
+        anchorX = rebased.anchorX
+        anchorY = rebased.anchorY
+        anchorReady = true
+        shell.rebasePointer(rawX, rawY)
+        dragFrameW = sw
+        dragFrameH = sh
+        val bp = barParams
+        if (bp != null) applyBarCenter(shell, bp, barW, barH)
+        shell.downCenterX = barCenterX
+        shell.downCenterY = barCenterY
+    }
+
+    private fun rebaseMarkerGesture(rawX: Float, rawY: Float) {
+        val g = markerGesture ?: return
+        val (sw, sh) = screenSize()
+        if (g.frameW <= 1 || g.frameH <= 1 || sw <= 1 || sh <= 1) return
+        if (OverlayGeometry.sameScreen(sw, sh, g.frameW, g.frameH)) return
+        val visX = g.params.x + g.half + layoutOffset.x
+        val visY = g.params.y + g.half + layoutOffset.y
+        val (nx, ny) = OverlayGeometry.placeDraggedPoint(visX, visY, g.frameW, g.frameH, sw, sh)
+        val (px, py) = OverlayGeometry.paramsFromScreen(nx, ny, g.half, layoutOffset)
+        g.params.x = px
+        g.params.y = py
+        try { windowManager.updateViewLayout(g.view, g.params) } catch (_: Exception) {}
+        g.originX = px
+        g.originY = py
+        g.rawX = rawX
+        g.rawY = rawY
+        g.frameW = sw
+        g.frameH = sh
+        g.rebased = true
     }
 
     private fun rememberScreen() {
@@ -911,6 +1010,9 @@ class OverlayService : Service() {
      * finger moves past touch slop, then shell steals the gesture and moves the bar.
      */
     private fun wireBarDrag(shell: DragShell, params: WindowManager.LayoutParams) {
+        shell.prepareMove = { rawX, rawY ->
+            rebaseBarDrag(rawX, rawY)
+        }
         shell.onDrag = { dx, dy ->
             draggingBar = true
             barCenterX = shell.downCenterX + dx
@@ -919,6 +1021,8 @@ class OverlayService : Service() {
         }
         shell.onDragEnd = {
             draggingBar = false
+            dragFrameW = 0
+            dragFrameH = 0
             if (rotatedDuringGesture) {
                 rotatedDuringGesture = false
                 requestSettle()
@@ -927,6 +1031,9 @@ class OverlayService : Service() {
         shell.captureDownCenter = {
             shell.downCenterX = barCenterX
             shell.downCenterY = barCenterY
+            val (sw, sh) = screenSize()
+            dragFrameW = sw
+            dragFrameH = sh
         }
     }
 
@@ -937,13 +1044,23 @@ class OverlayService : Service() {
     private class DragShell(context: android.content.Context) : FrameLayout(context) {
         var onDrag: ((dx: Float, dy: Float) -> Unit)? = null
         var onDragEnd: (() -> Unit)? = null
+        var prepareMove: ((rawX: Float, rawY: Float) -> Unit)? = null
         var captureDownCenter: (() -> Unit)? = null
         var downCenterX = 0f
         var downCenterY = 0f
+        var lastRawX = 0f
+        var lastRawY = 0f
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downRawX = 0f
         private var downRawY = 0f
         private var dragging = false
+
+        fun rebasePointer(rawX: Float, rawY: Float) {
+            downRawX = rawX
+            downRawY = rawY
+            lastRawX = rawX
+            lastRawY = rawY
+        }
 
         init {
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
@@ -954,12 +1071,17 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = ev.rawX
                     downRawY = ev.rawY
+                    lastRawX = ev.rawX
+                    lastRawY = ev.rawY
                     dragging = false
                     captureDownCenter?.invoke()
                     return false
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    lastRawX = ev.rawX
+                    lastRawY = ev.rawY
                     if (!dragging) {
+                        prepareMove?.invoke(ev.rawX, ev.rawY)
                         val dx = ev.rawX - downRawX
                         val dy = ev.rawY - downRawY
                         if (abs(dx) > slop || abs(dy) > slop) {
@@ -986,11 +1108,16 @@ class OverlayService : Service() {
                     // No child took it (hit padding) — still allow drag from here
                     downRawX = ev.rawX
                     downRawY = ev.rawY
+                    lastRawX = ev.rawX
+                    lastRawY = ev.rawY
                     dragging = false
                     captureDownCenter?.invoke()
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    lastRawX = ev.rawX
+                    lastRawY = ev.rawY
+                    prepareMove?.invoke(ev.rawX, ev.rawY)
                     val dx = ev.rawX - downRawX
                     val dy = ev.rawY - downRawY
                     if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
@@ -1011,6 +1138,21 @@ class OverlayService : Service() {
             return super.onTouchEvent(ev)
         }
     }
+
+    private class MarkerGesture(
+        val view: View,
+        val params: WindowManager.LayoutParams,
+        val half: Float,
+        var frameW: Int,
+        var frameH: Int,
+        var originX: Int,
+        var originY: Int,
+        var rawX: Float,
+        var rawY: Float,
+        var lastRawX: Float = rawX,
+        var lastRawY: Float = rawY,
+        var rebased: Boolean = false
+    )
 
     /** Popup container that dismisses cleanly on Back key or outside tap. */
     private class PopupHost(
@@ -1040,6 +1182,7 @@ class OverlayService : Service() {
         markers.values.forEach { try { windowManager.removeView(it.first) } catch (_: Exception) {} }
         markers.clear()
         draggingMarker = false
+        markerGesture = null
     }
 
     private fun refreshMarkers() {
@@ -1134,6 +1277,18 @@ class OverlayService : Service() {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         draggingMarker = true
+                        val (fw, fh) = screenSize()
+                        markerGesture = MarkerGesture(
+                            view = wrap,
+                            params = params,
+                            half = half,
+                            frameW = fw,
+                            frameH = fh,
+                            originX = params.x,
+                            originY = params.y,
+                            rawX = e.rawX,
+                            rawY = e.rawY
+                        )
                         ix = params.x; iy = params.y
                         tx = e.rawX; ty = e.rawY
                         followed = false
@@ -1161,46 +1316,61 @@ class OverlayService : Service() {
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        val dx = e.rawX - tx
-                        val dy = e.rawY - ty
-                        if (OverlayGeometry.exceededSlop(dx, dy, slop)) {
+                        markerGesture?.let {
+                            it.lastRawX = e.rawX
+                            it.lastRawY = e.rawY
+                        }
+                        rebaseMarkerGesture(e.rawX, e.rawY)
+                        val g = markerGesture
+                        val dx = e.rawX - (g?.rawX ?: tx)
+                        val dy = e.rawY - (g?.rawY ?: ty)
+                        if (OverlayGeometry.exceededSlop(dx, dy, slop) || g?.rebased == true) {
                             if (!followed) mainHandler.removeCallbacks(longRun)
                             followed = true
-                            params.x = ix + dx.toInt()
-                            params.y = iy + dy.toInt()
+                            params.x = (g?.originX ?: ix) + dx.toInt()
+                            params.y = (g?.originY ?: iy) + dy.toInt()
                             try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
                         }
                         true
                     }
                     MotionEvent.ACTION_UP -> {
                         mainHandler.removeCallbacks(longRun)
-                        val dx = e.rawX - tx
-                        val dy = e.rawY - ty
-                        val shouldCommit = OverlayGeometry.exceededSlop(dx, dy, commitSlop)
+                        val g = markerGesture
+                        val dx = e.rawX - (g?.rawX ?: tx)
+                        val dy = e.rawY - (g?.rawY ?: ty)
+                        val shouldCommit = OverlayGeometry.exceededSlop(dx, dy, commitSlop) || g?.rebased == true
                         val liveNode = AppStore.nodes.value.find { it.id == node.id } ?: node
                         if (shouldCommit) {
                             // Prefer DOWN screen position + finger delta, not
                             // params + a possibly stale layoutOffset, and not
                             // a getLocationOnScreen taken after updateViewLayout.
-                            val start = if (downLocUsable) {
+                            // After a mid-gesture rotation the origin is the rebased point.
+                            val start = if (g != null && g.rebased) {
+                                OverlayGeometry.screenFromParams(g.originX, g.originY, half, layoutOffset)
+                            } else if (downLocUsable) {
                                 OverlayGeometry.screenFromLocation(downLocX, downLocY, half)
                             } else {
                                 liveNode.x to liveNode.y
                             }
-                            val saved = if (downLocUsable) {
+                            val saved = if (g != null && g.rebased) {
+                                start.first + dx to start.second + dy
+                            } else if (downLocUsable) {
                                 OverlayGeometry.committedScreenCenter(downLocX, downLocY, half, dx, dy)
                             } else {
                                 start.first + dx to start.second + dy
                             }
                             val (sw, sh) = screenSize()
-                            if (OverlayGeometry.isPlausibleMarkerCommit(
-                                    saved.first, saved.second,
-                                    start.first, start.second,
-                                    liveNode.x, liveNode.y, sw, sh
-                                )
-                            ) {
+                            val rebasedOnScreen = g != null && g.rebased &&
+                                saved.first.isFinite() && saved.second.isFinite() &&
+                                ScreenSize(sw, sh).containsPoint(saved.first, saved.second)
+                            val accept = rebasedOnScreen || OverlayGeometry.isPlausibleMarkerCommit(
+                                saved.first, saved.second,
+                                start.first, start.second,
+                                liveNode.x, liveNode.y, sw, sh
+                            )
+                            if (accept) {
                                 AppStore.moveNode(liveNode.id, saved.first, saved.second)
-                            } else if (params.x != ix || params.y != iy) {
+                            } else if ((g == null || !g.rebased) && (params.x != ix || params.y != iy)) {
                                 params.x = ix
                                 params.y = iy
                                 try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
@@ -1212,6 +1382,7 @@ class OverlayService : Service() {
                             try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
                         }
                         draggingMarker = false
+                        markerGesture = null
                         finishMarkerGesture()
                         // Do not calibrateFrom + refreshMarkers on finger-up:
                         // a first-offset calibration here is what still
@@ -1231,6 +1402,7 @@ class OverlayService : Service() {
                             try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
                         }
                         draggingMarker = false
+                        markerGesture = null
                         finishMarkerGesture()
                         true
                     }
@@ -1616,43 +1788,62 @@ class OverlayService : Service() {
             lastOffscreenToastCount = 0
             return
         }
-        val edge = OverlayGeometry.dominantEdge(marks)
-        val label = s(R.string.dock_offscreen, edgeArrow(edge), marks.size)
-        val tv = dockView ?: TextView(this).apply {
-            setTextColor(Color.parseColor("#1D1D1F"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.parseColor("#F2F2F7"))
-                setStroke(dp(2), Color.parseColor("#1D1D1F"))
-            }
-            setOnClickListener { showOffscreenPanel() }
-        }
-        tv.text = label
-        if (dockView == null) {
-            val lp = baseLp(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT
-            )
-            try {
-                windowManager.addView(tv, lp)
-                dockView = tv
-                dockParams = lp
-            } catch (_: Exception) {
-                return
+        val edges = OverlayGeometry.edgesCrossed(marks)
+        val keep = edges.toSet()
+        docks.keys.filter { it !in keep }.toList().forEach { edge ->
+            docks.remove(edge)?.let { pair ->
+                try { windowManager.removeView(pair.first) } catch (_: Exception) {}
             }
         }
-        tv.post {
-            val p = dockParams ?: return@post
-            if (tv.width <= 0 || tv.height <= 0) return@post
-            val (x, y) = OverlayGeometry.dockTopLeft(
-                edge, sw, sh, tv.width, tv.height, ScreenMetrics.cutoutInsets(this), dp(12)
-            )
-            p.x = x - layoutOffset.x
-            p.y = y - layoutOffset.y
-            try { windowManager.updateViewLayout(tv, p) } catch (_: Exception) {}
+        val cut = ScreenMetrics.cutoutInsets(this)
+        for (edge in edges) {
+            val count = marks.count { it.edge == edge }
+            val label = s(R.string.dock_offscreen, edgeArrow(edge), count)
+            val existing = docks[edge]
+            val tv: TextView
+            val lp: WindowManager.LayoutParams
+            if (existing == null) {
+                tv = TextView(this).apply {
+                    setTextColor(Color.parseColor("#1D1D1F"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(16).toFloat()
+                        setColor(Color.parseColor("#F2F2F7"))
+                        setStroke(dp(2), Color.parseColor("#1D1D1F"))
+                    }
+                    setOnClickListener { showOffscreenPanel() }
+                }
+                lp = baseLp(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT
+                )
+                val guessW = dp(148)
+                val guessH = dp(36)
+                val (x, y) = OverlayGeometry.dockTopLeft(edge, sw, sh, guessW, guessH, cut, dp(12))
+                lp.x = x - layoutOffset.x
+                lp.y = y - layoutOffset.y
+                try {
+                    windowManager.addView(tv, lp)
+                } catch (_: Exception) {
+                    continue
+                }
+                docks[edge] = tv to lp
+            } else {
+                tv = existing.first
+                lp = existing.second
+            }
+            tv.text = label
+            tv.post {
+                if (tv.width <= 0 || tv.height <= 0) return@post
+                val (x, y) = OverlayGeometry.dockTopLeft(
+                    edge, sw, sh, tv.width, tv.height, cut, dp(12)
+                )
+                lp.x = x - layoutOffset.x
+                lp.y = y - layoutOffset.y
+                try { windowManager.updateViewLayout(tv, lp) } catch (_: Exception) {}
+            }
         }
         if (lastOffscreenToastCount != marks.size) {
             lastOffscreenToastCount = marks.size
@@ -1661,9 +1852,10 @@ class OverlayService : Service() {
     }
 
     private fun removeDock() {
-        dockView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
-        dockView = null
-        dockParams = null
+        docks.values.forEach { pair ->
+            try { windowManager.removeView(pair.first) } catch (_: Exception) {}
+        }
+        docks.clear()
     }
 
     private fun showOffscreenPanel() {
@@ -1723,7 +1915,7 @@ class OverlayService : Service() {
                 setOnClickListener {
                     val n = AppStore.pullAllOnto(sw, sh)
                     dismissPopup()
-                    if (n > 0) toast(s(R.string.toast_pulled, n))
+                    toast(s(R.string.toast_pulled, n))
                 }
             })
             marks.forEach { mark ->
@@ -1751,10 +1943,9 @@ class OverlayService : Service() {
                     typeface = Typeface.DEFAULT_BOLD
                     setPadding(0, dp(4), 0, 0)
                     setOnClickListener {
-                        if (AppStore.pullNodeOnto(mark.id, sw, sh)) {
-                            dismissPopup()
-                            toast(s(R.string.toast_pulled, 1))
-                        }
+                        val moved = AppStore.pullNodeOnto(mark.id, sw, sh)
+                        dismissPopup()
+                        toast(s(R.string.toast_pulled, if (moved) 1 else 0))
                     }
                 })
                 addView(row)

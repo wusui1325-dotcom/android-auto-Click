@@ -207,13 +207,11 @@ fun RadarSection() {
                                     modifier = Modifier
                                         .clickable {
                                         val moved = AppStore.pullNodeOnto(node.id, sw, sh)
-                                        if (moved) {
-                                            Toast.makeText(
-                                                context,
-                                                context.getString(R.string.toast_pulled, 1),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_pulled, if (moved) 1 else 0),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                         .padding(horizontal = 10.dp, vertical = 8.dp)
                                 )
@@ -259,7 +257,7 @@ fun RadarSection() {
                                 val n = AppStore.pullAllOnto(sw, sh)
                                 Toast.makeText(
                                     context,
-                                    context.getString(if (n > 0) R.string.toast_pulled else R.string.toast_reflow_skip, n),
+                                    context.getString(R.string.toast_pulled, n),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }

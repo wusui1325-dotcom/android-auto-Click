@@ -692,4 +692,154 @@ class OverlayGeometryTest {
         assertEquals(once.second, twice.second)
         assertTrue(screen.containsPoint(twice.first, twice.second))
     }
+
+    @Test
+    fun disagreement_forSeveralFrames_onSecondAndThirdFlip_doesNotFreezeColdStart() {
+        val agreed = intArrayOf(0, 0)
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2400, agreed))
+
+        // Flip 1: display stays portrait for three frames.
+        repeat(3) {
+            assertEquals(2400 to 1080, resolveCommitted(1080, 2400, 2340, 1080, agreed))
+            assertEquals(1080, agreed[0]) // not committed until both agree
+            assertEquals(2400, agreed[1])
+        }
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2340, 1080, agreed))
+        assertEquals(2400, agreed[0])
+
+        // Flip 2: display leads, config stays landscape for three frames.
+        repeat(3) {
+            assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 2340, 1080, agreed))
+            assertEquals(2400, agreed[0])
+        }
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2340, agreed))
+
+        // 180°: pixels unchanged, stay on the agreed portrait frame.
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1070, 2380, agreed))
+        assertEquals(1080 to 2400, resolveCommitted(1080, 2400, 1080, 2400, agreed))
+
+        // Flip 3 back to landscape, again disagreeing for more than one frame.
+        repeat(3) {
+            val land = resolveCommitted(1080, 2400, 2340, 1080, agreed)
+            assertEquals(2400 to 1080, land)
+            assertFalse(land.first == 1080 && land.second == 2400)
+        }
+        assertEquals(2400 to 1080, resolveCommitted(2400, 1080, 2300, 1080, agreed))
+    }
+
+    @Test
+    fun rebaseBar_midDrag_portraitToLandscape_dropsTheOldFrame() {
+        val rebased = OverlayGeometry.rebaseBarCenter(
+            visualX = 200f,
+            visualY = 1800f,
+            fromW = 1080,
+            fromH = 2400,
+            toW = 2400,
+            toH = 1080,
+            barW = 240,
+            barH = 64,
+            safeTop = 80,
+            safeBottom = 48
+        )
+        val top = rebased.centerY - 32f
+        val bottom = rebased.centerY + 32f
+        assertTrue(top >= 80f)
+        assertTrue(bottom <= 1080f - 48f)
+        assertTrue(rebased.centerY < 1080f)
+        // Same fraction of the new height, not the portrait Y.
+        assertEquals(1800f / 2400f * 1080f, rebased.centerY, 2f)
+        // Next finger step is added to the new center, not 1800.
+        val nextY = rebased.centerY + 20f
+        assertTrue(nextY < 1080f)
+        assertTrue(kotlin.math.abs(nextY - 1820f) > 500f)
+    }
+
+    @Test
+    fun rebaseBar_180_samePixels_doesNotMove() {
+        val rebased = OverlayGeometry.rebaseBarCenter(
+            visualX = 400f, visualY = 500f,
+            fromW = 1080, fromH = 2400,
+            toW = 1080, toH = 2400,
+            barW = 200, barH = 60
+        )
+        assertEquals(400f, rebased.centerX, 1f)
+        assertEquals(500f, rebased.centerY, 1f)
+    }
+
+    @Test
+    fun rebaseBar_clearsStatusCutoutAndGestureInsets() {
+        val rebased = OverlayGeometry.rebaseBarCenter(
+            visualX = 20f,
+            visualY = 30f,
+            fromW = 1080,
+            fromH = 2400,
+            toW = 2400,
+            toH = 1080,
+            barW = 200,
+            barH = 64,
+            safeLeft = 96,
+            safeTop = 80,
+            safeRight = 24,
+            safeBottom = 64
+        )
+        assertTrue(rebased.centerX - 100f >= 96f)
+        assertTrue(rebased.centerY - 32f >= 80f)
+        assertTrue(rebased.centerX + 100f <= 2400f - 24f)
+        assertTrue(rebased.centerY + 32f <= 1080f - 64f)
+    }
+
+    @Test
+    fun draggedPoint_insideNewFrame_staysPut_outsideFollowsFraction() {
+        val stays = OverlayGeometry.placeDraggedPoint(400f, 900f, 1080, 2400, 2400, 1080)
+        assertEquals(400f, stays.first)
+        assertEquals(900f, stays.second)
+        val moved = OverlayGeometry.placeDraggedPoint(200f, 2000f, 1080, 2400, 2400, 1080)
+        assertEquals(200f / 1080f * 2400f, moved.first, 2f)
+        assertEquals(2000f / 2400f * 1080f, moved.second, 2f)
+        assertTrue(ScreenSize(2400, 1080).containsPoint(moved.first, moved.second))
+    }
+
+    @Test
+    fun insidePoint_isNotMarkedAndPullLeavesIt() {
+        val screen = ScreenSize(2400, 1080)
+        val inside = PointRef("keep", 1, 400f, 900f)
+        val outside = PointRef("low", 2, 200f, 2000f)
+        val marks = OverlayGeometry.marksOutside(listOf(inside, outside), screen)
+        assertEquals(1, marks.size)
+        assertEquals("low", marks[0].id)
+        val held = OverlayGeometry.pullIntoScreen(400f, 900f, screen, margin = 28)
+        assertEquals(400f, held.first)
+        assertEquals(900f, held.second)
+    }
+
+    @Test
+    fun chip_sitsOnTheEdgeThatPointCrossed() {
+        val landscape = ScreenSize(2400, 1080)
+        val portrait = ScreenSize(1080, 2400)
+        val low = OverlayGeometry.marksOutside(listOf(PointRef("b", 2, 200f, 2000f)), landscape)
+        val right = OverlayGeometry.marksOutside(listOf(PointRef("a", 1, 2000f, 400f)), portrait)
+        assertEquals(listOf(OffscreenEdge.BOTTOM), OverlayGeometry.edgesCrossed(low))
+        assertEquals(listOf(OffscreenEdge.RIGHT), OverlayGeometry.edgesCrossed(right))
+        val (bx, by) = OverlayGeometry.dockTopLeft(
+            OffscreenEdge.BOTTOM, 2400, 1080, 160, 36,
+            inset = CutoutInsets(top = 40, bottom = 48), margin = 12
+        )
+        assertTrue(by + 36 <= 1080 - 48)
+        assertTrue(by + 36 >= 1080 - 48 - 12 - 4)
+        val (rx, ry) = OverlayGeometry.dockTopLeft(
+            OffscreenEdge.RIGHT, 1080, 2400, 80, 36, margin = 12
+        )
+        assertTrue(rx + 80 <= 1080)
+        assertTrue(rx + 80 >= 1080 - 12 - 4)
+        assertTrue(ry > 0 && ry + 36 < 2400)
+        // Both edges crossed: a chip on each, not one chip on the majority edge only.
+        val both = OverlayGeometry.marksOutside(
+            listOf(PointRef("b", 2, 200f, 2000f), PointRef("r", 3, 3000f, 100f)),
+            landscape
+        )
+        assertEquals(
+            listOf(OffscreenEdge.BOTTOM, OffscreenEdge.RIGHT),
+            OverlayGeometry.edgesCrossed(both)
+        )
+    }
 }

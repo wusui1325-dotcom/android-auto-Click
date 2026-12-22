@@ -456,6 +456,67 @@ object OverlayGeometry {
         )
     }
 
+    data class AnchoredCenter(
+        val centerX: Float,
+        val centerY: Float,
+        val anchorX: Float,
+        val anchorY: Float
+    )
+
+    /**
+     * A drag that started in one orientation must continue in the new one.
+     * The finger's next delta is applied from [AnchoredCenter.centerX]/[centerY],
+     * which is the same screen fraction clamped into the safe insets — not the
+     * old portrait pixel plus the raw delta.
+     */
+    fun rebaseBarCenter(
+        visualX: Float,
+        visualY: Float,
+        fromW: Int,
+        fromH: Int,
+        toW: Int,
+        toH: Int,
+        barW: Int,
+        barH: Int,
+        offset: LayoutOffset = LayoutOffset(),
+        safeLeft: Int = 0,
+        safeTop: Int = 0,
+        safeRight: Int = 0,
+        safeBottom: Int = 0
+    ): AnchoredCenter {
+        val (ax, ay) = captureAnchor(visualX, visualY, fromW, fromH)
+        val (cx, cy) = placeAnchoredBar(
+            ax, ay, barW, barH, toW, toH, offset,
+            safeLeft, safeTop, safeRight, safeBottom
+        )
+        val (nax, nay) = captureAnchor(cx + offset.x, cy + offset.y, toW, toH)
+        return AnchoredCenter(cx, cy, nax, nay)
+    }
+
+    /**
+     * Where a point under the finger should sit after a rotation.
+     * Absolute pixels that still fall inside the new screen stay put.
+     * A point that would be outside is moved to the same fraction of the new screen,
+     * which is inside, so the gesture does not continue in the old frame.
+     */
+    fun placeDraggedPoint(
+        visualX: Float,
+        visualY: Float,
+        fromW: Int,
+        fromH: Int,
+        toW: Int,
+        toH: Int
+    ): Pair<Float, Float> {
+        if (toW > 1 && toH > 1 &&
+            visualX.isFinite() && visualY.isFinite() &&
+            visualX >= 0f && visualY >= 0f && visualX < toW && visualY < toH
+        ) {
+            return visualX to visualY
+        }
+        val (ax, ay) = captureAnchor(visualX, visualY, fromW, fromH)
+        return visualFromAnchor(ax, ay, toW, toH)
+    }
+
     /** Params-space center that preserves the visual center across an offset change. */
     fun retargetCenterForOffset(
         centerX: Float,
@@ -537,6 +598,18 @@ object OverlayGeometry {
         return marks.sortedByDescending { it.overflowPx }
     }
 
+    /** Distinct edges points actually crossed, bottom first so a short-edge exit is obvious. */
+    fun edgesCrossed(marks: List<OffscreenMark>): List<OffscreenEdge> {
+        if (marks.isEmpty()) return emptyList()
+        val present = marks.map { it.edge }.toSet()
+        return listOf(
+            OffscreenEdge.BOTTOM,
+            OffscreenEdge.RIGHT,
+            OffscreenEdge.LEFT,
+            OffscreenEdge.TOP
+        ).filter { it in present }
+    }
+
     fun dominantEdge(marks: List<OffscreenMark>): OffscreenEdge {
         if (marks.isEmpty()) return OffscreenEdge.BOTTOM
         val counts = linkedMapOf(
@@ -589,6 +662,8 @@ object OverlayGeometry {
     fun pullIntoScreen(x: Float, y: Float, screen: ScreenSize, margin: Int = 28): Pair<Float, Float> {
         if (!x.isFinite() || !y.isFinite()) return 0f to 0f
         if (screen.width <= 1 || screen.height <= 1) return x to y
+        // Still inside the new frame, including a point whose fraction would also fit: do not nudge it.
+        if (screen.containsPoint(x, y)) return x to y
         val limit = minOf(screen.width, screen.height) / 4
         val m = margin.coerceAtLeast(0).coerceAtMost(limit.coerceAtLeast(0))
         val maxX = (screen.width - 1 - m).coerceAtLeast(m)
