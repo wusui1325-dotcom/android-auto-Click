@@ -86,6 +86,8 @@
     <string name="params_title">參數調整</string>
     <string name="params_cycles">循環次數(空=無限)</string>
     <string name="params_stop_after">多久後停止(ms,0=無)</string>
+    <string name="volume_stop_label">音量減停止</string>
+    <string name="volume_stop_hint">執行中按音量減即停止，該次不改音量</string>
     <string name="params_global_tap">全域預設點擊時長(ms)</string>
     <string name="params_speed_hint">速度說明：系統 dispatchGesture 必須串行等 onCompleted，無法並行。節奏≈按下時長+「手勢完成後再等」。</string>
     <string name="jitter_on">點擊抖動：開（防偵測）</string>

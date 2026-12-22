@@ -86,6 +86,8 @@
     <string name="params_title">Parameters</string>
     <string name="params_cycles">Cycles (blank = ∞)</string>
     <string name="params_stop_after">Stop after (ms, 0 = none)</string>
+    <string name="volume_stop_label">Volume-down stop</string>
+    <string name="volume_stop_hint">During a run, volume down stops it without changing volume</string>
     <string name="params_global_tap">Default tap duration (ms)</string>
     <string name="params_speed_hint">Note: dispatchGesture runs serially until onCompleted. Pace ≈ press duration + post-gesture wait.</string>
     <string name="jitter_on">Tap jitter: On (anti-detect)</string>

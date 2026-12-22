@@ -86,6 +86,8 @@
     <string name="params_title">参数调整</string>
     <string name="params_cycles">循环次数(空=无限)</string>
     <string name="params_stop_after">多久后停止(ms,0=无)</string>
+    <string name="volume_stop_label">音量减停止</string>
+    <string name="volume_stop_hint">运行中按音量减即停止，该次不改音量</string>
     <string name="params_global_tap">全局默认点击时长(ms)</string>
     <string name="params_speed_hint">速度说明：系统 dispatchGesture 必须串行等 onCompleted，无法并行。节奏≈按下时长+「手势完成后再等」。</string>
     <string name="jitter_on">点击抖动：开（防侦测）</string>
