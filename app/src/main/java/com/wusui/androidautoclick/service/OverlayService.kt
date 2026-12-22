@@ -1,7 +1,10 @@
 package com.wusui.androidautoclick.service
 
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -13,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -34,11 +38,16 @@ import android.widget.Toast
 import androidx.core.app.ServiceCompat
 import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
+import com.wusui.androidautoclick.data.SessionStartPolicy
 import com.wusui.androidautoclick.engine.ClickEngine
+import com.wusui.androidautoclick.engine.FormParse
 import com.wusui.androidautoclick.engine.NodeKind
+import com.wusui.androidautoclick.engine.PlaybackPlan
+import com.wusui.androidautoclick.engine.RunShutdown
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
+import com.wusui.androidautoclick.overlay.BarGesture
 import com.wusui.androidautoclick.overlay.LayoutOffset
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.ScreenMetrics
@@ -71,6 +80,8 @@ class OverlayService : Service() {
 
         const val ACTION_SHOW = "show"
         const val ACTION_HIDE = "hide"
+        /** Stop playback and the foreground service, and keep the saved points. */
+        const val ACTION_RELEASE = "release"
         const val EXTRA_TYPE = "session_type"
         private const val MARKER_ALPHA = 0.75f
     }
@@ -99,6 +110,8 @@ class OverlayService : Service() {
     private var lastRotation = -1
     private var lastToastedError = ""
     private var displayManager: DisplayManager? = null
+    private var screenReceiver: BroadcastReceiver? = null
+    private var releasing = false
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -109,6 +122,13 @@ class OverlayService : Service() {
 
     private val pulse = object : Runnable {
         override fun run() {
+            if (RunShutdown.overlayPermission(
+                    android.provider.Settings.canDrawOverlays(this@OverlayService)
+                ).stopOverlay
+            ) {
+                releaseKeepSession()
+                return
+            }
             updatePlayGlyph()
             if (markersDirty && !draggingMarker) {
                 markersDirty = false
@@ -128,6 +148,7 @@ class OverlayService : Service() {
         displayManager = getSystemService(DISPLAY_SERVICE) as DisplayManager
         rememberScreen()
         displayManager?.registerDisplayListener(displayListener, mainHandler)
+        watchScreen()
         startFg()
         // Only refresh markers when nodes, deleteMode, or running-lock state actually change —
         // NOT on every ClickEngine totalActions/currentOrder tick during playback.
@@ -317,35 +338,60 @@ class OverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_HIDE -> closeAll()
-            else -> {
-                startFg()
-                val typeName = intent?.getStringExtra(EXTRA_TYPE)
-                if (typeName != null && !AppStore.sessionOpen.value) {
-                    val type = try {
-                        SessionType.valueOf(typeName)
-                    } catch (_: Exception) {
-                        SessionType.SINGLE
-                    }
-                    AppStore.beginSession(type, metricsContext = this)
-                }
-                if (!AppStore.sessionOpen.value) {
-                    AppStore.beginSession(SessionType.SINGLE, metricsContext = this)
-                }
-                showBar()
-                markersDirty = true
-                mainHandler.removeCallbacks(pulse)
-                mainHandler.post(pulse)
-            }
+        if (intent?.action == ACTION_HIDE) {
+            closeAll()
+            return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RELEASE) {
+            releaseKeepSession()
+            return START_NOT_STICKY
+        }
+        startFg()
+        val restarted = intent == null || (flags and START_FLAG_REDELIVERY) != 0
+        val action = SessionStartPolicy.resolve(
+            requestedTypeName = intent?.getStringExtra(EXTRA_TYPE),
+            sessionAlreadyOpen = AppStore.sessionOpen.value,
+            restartedWithoutUserRequest = restarted
+        )
+        if (action is SessionStartPolicy.Action.Stop) {
+            // Sticky restart after the user already closed the bar.
+            closeAll(endSession = false)
+            return START_NOT_STICKY
+        }
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            // Do not replace or clear a saved session when the bar cannot appear.
+            closeAll(endSession = false)
+            return START_NOT_STICKY
+        }
+        when (action) {
+            is SessionStartPolicy.Action.Begin -> {
+                if (ClickEngine.status.value.running) ClickEngine.stop()
+                if (ClickEngine.status.value.recording) ClickEngine.stopRecording()
+                AppStore.beginSession(action.type, metricsContext = this)
+            }
+            SessionStartPolicy.Action.Keep,
+            SessionStartPolicy.Action.Stop -> Unit
+        }
+        if (!showBar()) {
+            closeAll(endSession = false)
+            return START_NOT_STICKY
+        }
+        markersDirty = true
+        mainHandler.removeCallbacks(pulse)
+        mainHandler.post(pulse)
         return START_STICKY
     }
 
-    private fun closeAll() {
+    private fun releaseKeepSession() {
+        if (releasing) return
+        releasing = true
+        closeAll(endSession = false)
+    }
+
+    private fun closeAll(endSession: Boolean = true) {
         ClickEngine.stop()
         ClickEngine.stopRecording()
-        AppStore.endSession()
+        if (endSession) AppStore.endSession()
         dismissPopup()
         removeBar()
         clearMarkers()
@@ -398,11 +444,10 @@ class OverlayService : Service() {
 
     // ── Control bar ────────────────────────────────────────────
 
-    private fun showBar() {
-        if (!android.provider.Settings.canDrawOverlays(this)) {
-            closeAll(); return
-        }
+    private fun showBar(): Boolean {
+        if (!android.provider.Settings.canDrawOverlays(this)) return false
         rebuildBar(animated = barView == null)
+        return true
     }
 
     private var lastBarKey = ""
@@ -550,10 +595,12 @@ class OverlayService : Service() {
             when (type) {
                 SessionType.MULTI -> {
                     iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
+                        if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
                     iconBtn(FlatIconView.Kind.DRAG, s(R.string.action_drag)) {
+                        if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
                         AppStore.addDragGroup(cw * 0.35f, ch / 2f, cw * 0.65f, ch / 2f)
                     }
@@ -562,9 +609,13 @@ class OverlayService : Service() {
                         if (AppStore.deleteMode.value) s(R.string.action_delete_pick) else s(R.string.action_delete),
                         danger = AppStore.deleteMode.value
                     ) {
-                        AppStore.setDeleteMode(!AppStore.deleteMode.value)
-                        toast(if (AppStore.deleteMode.value) s(R.string.toast_delete_hint) else s(R.string.toast_delete_cancel))
-                        rebuildBar(animated = false)
+                        if (ClickEngine.status.value.running) {
+                            toast(s(R.string.err_stop_running))
+                        } else {
+                            AppStore.setDeleteMode(!AppStore.deleteMode.value)
+                            toast(if (AppStore.deleteMode.value) s(R.string.toast_delete_hint) else s(R.string.toast_delete_cancel))
+                            rebuildBar(animated = false)
+                        }
                     }
                 }
                 SessionType.RECORD -> {
@@ -577,6 +628,7 @@ class OverlayService : Service() {
                         rebuildBar(animated = false)
                     }
                     iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
+                        if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
@@ -735,7 +787,7 @@ class OverlayService : Service() {
                     if (!dragging) {
                         val dx = ev.rawX - downRawX
                         val dy = ev.rawY - downRawY
-                        if (abs(dx) > slop || abs(dy) > slop) {
+                        if (shouldStealDrag(dx, dy)) {
                             dragging = true
                             parent?.requestDisallowInterceptTouchEvent(true)
                             return true
@@ -779,6 +831,23 @@ class OverlayService : Service() {
                 }
             }
             return super.onTouchEvent(ev)
+        }
+
+        /**
+         * Let a scrollable bar consume a move it can still scroll. A perpendicular
+         * move, or a move at the scroll edge, drags the bar instead.
+         */
+        private fun shouldStealDrag(dx: Float, dy: Float): Boolean {
+            val child = getChildAt(0)
+            val horizontal = child as? HorizontalScrollView
+            val vertical = child as? ScrollView
+            return BarGesture.shouldStealForDrag(
+                dx, dy, slop,
+                canScrollNegativeX = horizontal?.canScrollHorizontally(-1) == true,
+                canScrollPositiveX = horizontal?.canScrollHorizontally(1) == true,
+                canScrollNegativeY = vertical?.canScrollVertically(-1) == true,
+                canScrollPositiveY = vertical?.canScrollVertically(1) == true
+            )
         }
     }
 
@@ -831,7 +900,7 @@ class OverlayService : Service() {
     private fun addMarker(node: TouchNode) {
         val size = dp(44)
         val deleteMode = AppStore.deleteMode.value
-        val locked = ClickEngine.status.value.running && !deleteMode
+        val locked = BarGesture.markerTouchLocked(ClickEngine.status.value.running)
 
         val wrap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
@@ -1126,7 +1195,8 @@ class OverlayService : Service() {
     private fun showNodePopup(node: TouchNode) {
         val live = AppStore.nodes.value.find { it.id == node.id } ?: node
         val ordered = AppStore.orderedNodes()
-        val isLast = ordered.lastOrNull()?.id == live.id
+        val isLast = PlaybackPlan.isCycleGapMarker(ordered, live.id)
+        val shownGap = PlaybackPlan.gapForNode(ordered, live.id)
         val intervalLabel = if (isLast) {
             s(R.string.node_interval_cycle)
         } else {
@@ -1139,7 +1209,7 @@ class OverlayService : Service() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 setPadding(0, 0, 0, dp(6))
             })
-            val (r1, etInterval) = fieldRow(intervalLabel, live.intervalToNextMs.toString())
+            val (r1, etInterval) = fieldRow(intervalLabel, shownGap.toString())
             addView(r1)
             val (rTap, etTap) = fieldRow(s(R.string.node_tap_duration), live.tapDurationMs.toString())
             if (live.kind == NodeKind.CLICK) addView(rTap)
@@ -1153,19 +1223,18 @@ class OverlayService : Service() {
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, dp(12), 0, 0)
                 setOnClickListener {
-                    val interval = etInterval.text.toString().toLongOrNull()?.coerceAtLeast(0)
-                        ?: live.intervalToNextMs
-                    val taps = etTap.text.toString().toLongOrNull()?.coerceAtLeast(1)
-                        ?: live.tapDurationMs
-                    val clicks = etClicks.text.toString().toIntOrNull()?.coerceAtLeast(1)
-                        ?: live.clickCount
-                    AppStore.updateNode(live.id) {
-                        it.copy(
-                            intervalToNextMs = interval,
-                            tapDurationMs = taps,
-                            clickCount = clicks
-                        )
+                    val edit = FormParse.parseNode(
+                        intervalRaw = etInterval.text.toString(),
+                        tapRaw = if (live.kind == NodeKind.CLICK) etTap.text.toString() else null,
+                        clicksRaw = if (live.kind == NodeKind.CLICK) etClicks.text.toString() else null,
+                        previousTap = live.tapDurationMs,
+                        previousClicks = live.clickCount
+                    )
+                    if (edit == null) {
+                        toast(s(R.string.toast_invalid_number))
+                        return@setOnClickListener
                     }
+                    AppStore.setNodeTiming(live.id, edit.intervalMs, edit.tapDurationMs, edit.clickCount)
                     dismissPopup()
                     toast(s(R.string.toast_node_updated, live.order))
                 }
@@ -1226,25 +1295,23 @@ class OverlayService : Service() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setPadding(0, dp(8), 0, 0)
                 setOnClickListener {
-                    val cycles = etCycles.text.toString().let { raw ->
-                        if (raw.isBlank()) -1
-                        else (raw.toIntOrNull() ?: p.cycleCount).let { if (it <= 0) -1 else it }
-                    }
-                    val stop = etStop.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: p.stopAfterMs
-                    val tap = etTap.text.toString().toLongOrNull()?.coerceAtLeast(1) ?: p.tapDurationMs
-                    val swipe = etSwipe.text.toString().toLongOrNull()?.coerceIn(1L, 60_000L)
-                        ?: p.swipeDurationMs
-                    AppStore.setParams(
-                        p.copy(
-                            cycleCount = cycles,
-                            stopAfterMs = stop,
+                    when (
+                        val parsed = FormParse.parseParams(
+                            cyclesRaw = etCycles.text.toString(),
+                            stopRaw = etStop.text.toString(),
+                            tapRaw = etTap.text.toString(),
+                            swipeRaw = etSwipe.text.toString(),
                             jitter = jitter,
-                            tapDurationMs = tap,
-                            swipeDurationMs = swipe
+                            previous = p
                         )
-                    )
-                    dismissPopup()
-                    toast(s(R.string.toast_params_applied, tap))
+                    ) {
+                        is FormParse.ParamsResult.Ok -> {
+                            AppStore.setParams(parsed.params)
+                            dismissPopup()
+                            toast(s(R.string.toast_params_applied, parsed.params.tapDurationMs))
+                        }
+                        FormParse.ParamsResult.Invalid -> toast(s(R.string.toast_invalid_number))
+                    }
                 }
             })
         }
@@ -1269,9 +1336,13 @@ class OverlayService : Service() {
                 setPadding(0, dp(12), 0, 0)
                 setOnClickListener {
                     val name = et.text.toString().trim()
-                    if (AppStore.saveScheme(name)) {
-                        dismissPopup(); toast(s(R.string.toast_saved, name))
-                    } else toast(s(R.string.toast_save_fail))
+                    when (AppStore.saveScheme(name)) {
+                        AppStore.SaveSchemeResult.SAVED -> {
+                            dismissPopup(); toast(s(R.string.toast_saved, name))
+                        }
+                        AppStore.SaveSchemeResult.NOT_WRITTEN -> toast(s(R.string.toast_save_not_written))
+                        AppStore.SaveSchemeResult.REJECTED -> toast(s(R.string.toast_save_fail))
+                    }
                 }
             })
         }
@@ -1341,7 +1412,47 @@ class OverlayService : Service() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
+    /** A running script must not gain new injection targets until it is stopped. */
+    private fun allowPointEdit(): Boolean {
+        if (!ClickEngine.status.value.running) return true
+        toast(s(R.string.err_stop_running))
+        return false
+    }
+
+    private fun watchScreen() {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            ClickEngine.setScreenInteractive(pm.isInteractive)
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_OFF -> ClickEngine.setScreenInteractive(false)
+                        Intent.ACTION_SCREEN_ON -> ClickEngine.setScreenInteractive(true)
+                    }
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(receiver, filter)
+            }
+            screenReceiver = receiver
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
+        screenReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+        }
+        screenReceiver = null
         displayManager?.unregisterDisplayListener(displayListener)
         displayManager = null
         observeJob?.cancel()

@@ -4,13 +4,24 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.wusui.androidautoclick.engine.ClickEngine
+import com.wusui.androidautoclick.engine.NotificationActions
 
 class EngineActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        when (intent?.action) {
-            ACTION_STOP -> ClickEngine.stop()
-            ACTION_TOGGLE -> ClickEngine.toggle()
+        val kind = when (intent?.action) {
+            ACTION_STOP -> NotificationActions.Kind.STOP
+            ACTION_TOGGLE -> NotificationActions.Kind.TOGGLE
+            else -> return
         }
+        val plan = NotificationActions.plan(kind, OverlayService.isRunning)
+        if (plan.togglePlayback) {
+            ClickEngine.toggle()
+            return
+        }
+        if (plan.stopPlayback) ClickEngine.stop()
+        if (plan.stopRecording) ClickEngine.stopRecording()
+        if (plan.cancelRunningNotification) ClickNotification.cancel(context)
+        if (plan.cancelOverlayNotification) ClickNotification.cancelOverlay(context)
     }
 
     companion object {

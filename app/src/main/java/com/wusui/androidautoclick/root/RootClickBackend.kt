@@ -158,6 +158,10 @@ object RootClickBackend {
     }
 
     fun click(x: Float, y: Float, durationMs: Long, onDone: (Boolean) -> Unit) {
+        if (!RootProtocol.coordsUsable(x, y)) {
+            main.post { onDone(false) }
+            return
+        }
         submit(durationMs, onDone) { state, fallback ->
             if (fallback) {
                 RootProtocol.tap(x, y, durationMs)
@@ -176,6 +180,10 @@ object RootClickBackend {
         durationMs: Long,
         onDone: (Boolean) -> Unit
     ) {
+        if (!RootProtocol.coordsUsable(x1, y1, x2, y2)) {
+            main.post { onDone(false) }
+            return
+        }
         submit(durationMs, onDone) { state, fallback ->
             if (fallback) {
                 RootProtocol.swipe(x1, y1, x2, y2, durationMs)
@@ -221,22 +229,23 @@ object RootClickBackend {
     ) {
         val gen = generation.get()
         io.execute {
-            if (gen != generation.get()) {
-                main.post { onDone(false) }
-                return@execute
-            }
             val timeout = durationMs.coerceAtLeast(1L) + IO_TIMEOUT_PAD_MS
-            val ok = synchronized(sessionLock) {
-                performLocked(timeout, encode)
+            val ok = try {
+                if (gen != generation.get()) {
+                    false
+                } else {
+                    val result = synchronized(sessionLock) {
+                        performLocked(timeout, encode)
+                    }
+                    gen == generation.get() && result
+                }
+            } catch (_: Exception) {
+                false
             }
-            if (gen != generation.get()) {
-                main.post { onDone(false) }
-                return@execute
-            }
-            if (!ok && _status.value == RootStatus.AUTHORIZED && !isReady()) {
+            if (gen == generation.get() && !ok && _status.value == RootStatus.AUTHORIZED && !isReady()) {
                 _status.value = if (findSu() != null) RootStatus.NEED_GRANT else RootStatus.NOT_DETECTED
             }
-            main.post { onDone(ok) }
+            main.post { onDone(if (gen == generation.get()) ok else false) }
         }
     }
 
@@ -331,20 +340,9 @@ object RootClickBackend {
      * time, so this is only used when the uinput helper cannot be set up.
      */
     private fun runInputFallback(su: LineSession, command: String, timeoutMs: Long): Boolean {
-        val parts = command.split(' ')
-        val shellCmd = when (parts[0]) {
-            "TAP" -> {
-                if (parts.size < 4) return false
-                // input tap has no press duration; swipe-to-same-point is the timed equivalent.
-                "input swipe ${parts[1]} ${parts[2]} ${parts[1]} ${parts[2]} ${parts[3]}"
-            }
-            "SWIPE" -> {
-                if (parts.size < 6) return false
-                "input swipe ${parts[1]} ${parts[2]} ${parts[3]} ${parts[4]} ${parts[5]}"
-            }
-            else -> return false
-        }
-        val reply = su.sendAndWait(shellCmd, timeoutMs) ?: return false
+        val argv = RootProtocol.inputArgv(command) ?: return false
+        val line = RootProtocol.shellFromArgv(argv) ?: return false
+        val reply = su.sendAndWait(line, timeoutMs) ?: return false
         return !isErrReply(reply)
     }
 
@@ -596,7 +594,7 @@ object RootClickBackend {
                 while (System.currentTimeMillis() < deadline) {
                     val remain = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
                     val line = readLineTimeout(remain) ?: return null
-                    if (RootProtocol.isOk(line) || line.startsWith("ERR")) return line
+                    if (RootProtocol.isTerminal(line)) return line
                 }
                 null
             } catch (_: Exception) {

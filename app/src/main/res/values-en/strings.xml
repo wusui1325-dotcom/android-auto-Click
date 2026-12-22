@@ -96,6 +96,12 @@
     <string name="scheme_name_hint">Scheme name</string>
     <string name="toast_saved">Saved “%1$s”</string>
     <string name="toast_save_fail">Save failed (need points and a name)</string>
+    <string name="toast_save_not_written">Could not write storage, so the scheme was not saved</string>
+    <string name="toast_invalid_number">That number isn\'t valid, so it wasn\'t applied</string>
+    <string name="toast_overlay_start_fail">Couldn\'t start the floating controls</string>
+    <string name="resume_session">Resume saved points</string>
+    <string name="resume_session_sub">%1$s · %2$d</string>
+    <string name="new_session">Start a new session</string>
     <string name="toast_no_schemes">No saved schemes yet</string>
     <string name="use_scheme_title">Use scheme</string>
     <string name="scheme_item">%1$s  ·  %2$s · %3$d pts</string>

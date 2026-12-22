@@ -3,7 +3,10 @@ package com.wusui.androidautoclick.service
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
+import com.wusui.androidautoclick.data.AppStore
+import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.ClickEngine
+import com.wusui.androidautoclick.engine.RunShutdown
 
 class ClickAccessibilityService : AccessibilityService() {
 
@@ -21,21 +24,26 @@ class ClickAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        if (instance === this) {
-            instance = null
-            ClickEngine.stop()
-            ClickEngine.stopRecording()
-        }
+        detach()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        if (instance === this) {
-            instance = null
-            ClickEngine.stop()
-            ClickEngine.stopRecording()
-        }
+        detach()
         super.onDestroy()
+    }
+
+    private fun detach() {
+        if (instance !== this) return
+        val active = ClickEngine.status.value.let { it.running || it.recording }
+        val usingRoot = AppStore.clickBackend.value == ClickBackend.ROOT
+        instance = null
+        ClickEngine.onAccessibilityLost()
+        if (RunShutdown.accessibilityOff(usingRoot, active).stopOverlay && OverlayService.isRunning) {
+            startService(
+                Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_RELEASE)
+            )
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

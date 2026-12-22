@@ -56,7 +56,14 @@ data class GlobalParams(
     /** Press duration per tap (ms). Floor 1; system serial — cannot overlap. Default ~1 frame. */
     val tapDurationMs: Long = 16L,
     val swipeDurationMs: Long = 280L
-)
+) {
+    fun sanitized(): GlobalParams = copy(
+        tapDurationMs = tapDurationMs.coerceAtLeast(1L),
+        swipeDurationMs = swipeDurationMs.coerceIn(1L, 60_000L),
+        stopAfterMs = stopAfterMs.coerceAtLeast(0L),
+        cycleCount = if (cycleCount < -1) -1 else cycleCount
+    )
+}
 
 data class Scheme(
     val name: String,

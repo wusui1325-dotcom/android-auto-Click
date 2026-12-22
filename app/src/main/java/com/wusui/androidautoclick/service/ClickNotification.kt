@@ -112,7 +112,16 @@ object ClickNotification {
     }
 
     fun cancel(context: Context) {
+        cancelId(context, NOTIFY_ID)
+    }
+
+    /** Leftover foreground notification after the overlay service is already gone. */
+    fun cancelOverlay(context: Context) {
+        cancelId(context, OVERLAY_NOTIFY_ID)
+    }
+
+    private fun cancelId(context: Context, id: Int) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        mgr.cancel(NOTIFY_ID)
+        mgr.cancel(id)
     }
 }
