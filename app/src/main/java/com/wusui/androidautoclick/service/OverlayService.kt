@@ -37,6 +37,7 @@ import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickEngine
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.SessionType
+import com.wusui.androidautoclick.engine.StepPlayback
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.LayoutOffset
@@ -543,6 +544,14 @@ class OverlayService : Service() {
         ) {
             ClickEngine.toggle(fromOverlay = true)
             toastEngineError()
+            rebuildBar(animated = false)
+        }
+
+        iconBtn(FlatIconView.Kind.STEP, s(R.string.action_step)) {
+            when (ClickEngine.step(fromOverlay = true)) {
+                StepPlayback.Result.FINISHED -> toast(s(R.string.status_list_finished))
+                else -> toastEngineError()
+            }
             rebuildBar(animated = false)
         }
 
