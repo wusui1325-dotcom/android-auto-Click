@@ -38,6 +38,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -147,6 +148,8 @@ class OverlayService : Service() {
     private var lastDensityDpi = 0
     private var lastRotation = -1
     private var lastToastedError = ""
+    /** Tail of a volume-down press delivered to a focused popup. */
+    private var popupVolumeCaptured = false
     private var displayManager: DisplayManager? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var releasing = false
@@ -1396,13 +1399,15 @@ class OverlayService : Service() {
     /** Popup container that dismisses cleanly on Back key or outside tap. */
     private class PopupHost(
         context: android.content.Context,
-        private val onDismiss: () -> Unit
+        private val onDismiss: () -> Unit,
+        private val onVolume: (KeyEvent) -> Boolean
     ) : FrameLayout(context) {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                 onDismiss()
                 return true
             }
+            if (onVolume(event)) return true
             return super.dispatchKeyEvent(event)
         }
 
@@ -1713,6 +1718,7 @@ class OverlayService : Service() {
         panelContentHeight = 0
         panelImeInset = 0
         panelFieldFocused = false
+        popupVolumeCaptured = false
     }
 
     private fun showPanel(title: String, build: LinearLayout.() -> Unit) {
@@ -1761,7 +1767,7 @@ class OverlayService : Service() {
                 )
             )
         }
-        val host = PopupHost(this) { dismissPopup() }.apply {
+        val host = PopupHost(this, { dismissPopup() }, ::dispatchPopupVolume).apply {
             addView(
                 scroller,
                 FrameLayout.LayoutParams(
@@ -1838,6 +1844,58 @@ class OverlayService : Service() {
             panelFieldFocused = hasFocus
             v.post { placePanel() }
         }
+    }
+
+    /**
+     * Sits with the run-timing fields (cycle count, stop-after). The switch
+     * persists immediately and defaults off. It is not part of a scheme.
+     */
+    private fun volumeDownStopRow(): LinearLayout {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        line.addView(TextView(this).apply {
+            text = s(R.string.volume_stop_label)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        line.addView(SwitchCompat(this).apply {
+            isChecked = AppStore.volumeDownStop.value
+            setOnCheckedChangeListener { _, checked ->
+                AppStore.setVolumeDownStop(checked)
+            }
+        })
+        wrap.addView(line)
+        wrap.addView(TextView(this).apply {
+            text = s(R.string.volume_stop_hint)
+            setTextColor(Color.parseColor("#6E6E73"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(0, dp(2), 0, 0)
+        })
+        return wrap
+    }
+
+    /** Volume-down while a popup has focus. Same policy as the accessibility hook. */
+    private fun dispatchPopupVolume(event: KeyEvent): Boolean {
+        val st = ClickEngine.status.value
+        return EmergencyStop.dispatchVolumeDown(
+            optionEnabled = AppStore.volumeDownStop.value,
+            running = st.running,
+            recording = st.recording,
+            action = event.action,
+            keyCode = event.keyCode,
+            pressCaptured = popupVolumeCaptured,
+            repeatCount = event.repeatCount,
+            setCaptured = { popupVolumeCaptured = it },
+            stopPlayback = { ClickEngine.stop() },
+            stopRecording = { ClickEngine.stopRecording() }
+        )
     }
 
     private fun fieldRow(label: String, value: String): Pair<LinearLayout, EditText> {
@@ -1930,6 +1988,7 @@ class OverlayService : Service() {
             addView(r1)
             val (r2, etStop) = fieldRow(s(R.string.params_stop_after), p.stopAfterMs.toString())
             addView(r2)
+            addView(volumeDownStopRow())
             val (r3, etTap) = fieldRow(s(R.string.params_global_tap), p.tapDurationMs.toString())
             addView(r3)
             val (r4, etSwipe) = fieldRow(s(R.string.params_swipe_duration), p.swipeDurationMs.toString())

@@ -912,5 +912,9 @@
 <string name="status_countdown">Countdown\n%1$d</string>
     
 <string name="status_next_remaining">Next %1$d\n%2$d left</string>
+<string name="volume_stop_label">Volume-down stop</string>
+    
+<string name="volume_stop_hint">During a run, volume down stops it without changing volume</string>
+    
 </resources>
 

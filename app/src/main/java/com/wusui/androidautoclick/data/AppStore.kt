@@ -83,6 +83,13 @@ object AppStore {
     private val _playLog = MutableStateFlow<List<PlayRecord>>(emptyList())
     val playLog: StateFlow<List<PlayRecord>> = _playLog.asStateFlow()
 
+    /**
+     * When true, volume-down during an active run stops playback and recording
+     * and that press does not change the media volume. Default off.
+     */
+    private val _volumeDownStop = MutableStateFlow(false)
+    val volumeDownStop: StateFlow<Boolean> = _volumeDownStop.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -96,11 +103,17 @@ object AppStore {
         _language.value = com.wusui.androidautoclick.i18n.AppLang.fromTag(savedLang).tag
         _clickBackend.value = parseBackend(prefs?.getString("clickBackend", null))
         _orientationHintDismissed.value = prefs?.getBoolean("orientationHintDismissed", false) ?: false
+        _volumeDownStop.value = prefs?.getBoolean("volumeDownStop", false) ?: false
     }
 
     fun dismissOrientationHint() {
         _orientationHintDismissed.value = true
         prefs?.edit()?.putBoolean("orientationHintDismissed", true)?.apply()
+    }
+
+    fun setVolumeDownStop(enabled: Boolean) {
+        _volumeDownStop.value = enabled
+        prefs?.edit()?.putBoolean("volumeDownStop", enabled)?.apply()
     }
 
     fun applyPreset(preset: ClickPresets.Preset) {

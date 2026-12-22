@@ -912,5 +912,9 @@
 <string name="status_countdown">倒数\n%1$d</string>
     
 <string name="status_next_remaining">下一点 %1$d\n剩余 %2$d</string>
+<string name="volume_stop_label">音量减停止</string>
+    
+<string name="volume_stop_hint">运行中按音量减即停止，该次不改音量</string>
+    
 </resources>
 
