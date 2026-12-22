@@ -156,6 +156,8 @@
 <string name="node_tap_duration">Tap duration (ms, ≥1)</string>
     
 <string name="node_click_count">Taps per cycle</string>
+    <string name="node_popup_coords">Coordinates X %1$s · Y %2$s</string>
+    <string name="node_popup_coords_outside">Coordinates X %1$s · Y %2$s (outside)</string>
     
 <string name="apply">Apply</string>
     
