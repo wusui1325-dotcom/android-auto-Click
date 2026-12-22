@@ -60,6 +60,9 @@ object ScreenMetrics {
      */
     fun clampFrame(context: Context): Pair<Int, Int> = realSize(context)
 
+    /** Frame used when placing a duplicated point. Same #4 reconciled size. */
+    fun frameForDuplicate(context: Context): Pair<Int, Int> = realSize(context)
+
     fun screenSize(context: Context): ScreenSize {
         val (w, h) = realSize(context)
         return ScreenSize(w, h)

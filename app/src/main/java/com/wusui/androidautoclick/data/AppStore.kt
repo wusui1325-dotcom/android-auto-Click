@@ -18,6 +18,7 @@ import com.wusui.androidautoclick.engine.StartCountdown
 import com.wusui.androidautoclick.engine.TargetApp
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.overlay.OverlayGeometry
+import com.wusui.androidautoclick.overlay.PointDuplicate
 import com.wusui.androidautoclick.overlay.PointFrame
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.overlay.ScreenSize
@@ -251,6 +252,23 @@ object AppStore {
     private val lastAddedPointUndo = LastAddedPointUndo()
 
     fun canUndoLastAddedPoint(): Boolean = lastAddedPointUndo.canUndo
+
+    /**
+     * Append a copy of [id] with the same interval, tap duration, click count,
+     * and kind. The copy is offset +24,+24 and clamped inside [screenW]×[screenH].
+     * The original and every other point stay put.
+     */
+    fun duplicateNode(id: String, screenW: Int, screenH: Int): TouchNode? {
+        val source = _nodes.value.find { it.id == id } ?: return null
+        lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
+        val next = (_nodes.value.maxOfOrNull { it.order } ?: 0) + 1
+        val copy = PointDuplicate.copyOf(source, screenW, screenH, next)
+        _nodes.update { it + copy }
+        renumber()
+        notePointWrittenOn(screenW, screenH)
+        persistLiveSession()
+        return _nodes.value.find { it.id == copy.id } ?: copy
+    }
 
     fun addClickPoint(x: Float, y: Float): TouchNode {
         lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
