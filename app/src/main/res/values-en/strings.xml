@@ -283,6 +283,7 @@
 <string name="a11y_off_root_mode">Playback can use root; enable Accessibility to record</string>
     
 <string name="toast_points_offscreen">%1$d touch point(s) are outside the screen. An edge mark shows where. Points are not moved on their own.</string>
+    <string name="err_point_offscreen">Point %1$d is outside the current screen at (%2$s, %3$s); frame %4$d×%5$d</string>
     
 <string name="err_need_root">Root is not authorized, so root-mode clicking cannot start</string>
     

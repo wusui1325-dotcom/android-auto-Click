@@ -9,7 +9,9 @@ import com.wusui.androidautoclick.content.PlaybackFacts
 import com.wusui.androidautoclick.content.StopReason
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.i18n.LocaleHelper
+import com.wusui.androidautoclick.overlay.OffscreenPoints
 import com.wusui.androidautoclick.overlay.ScreenMetrics
+import com.wusui.androidautoclick.overlay.ScreenSize
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.root.RootStatus
 import com.wusui.androidautoclick.service.ClickAccessibilityService
@@ -95,6 +97,11 @@ object ClickEngine {
         val items = PlaybackPlan.build(AppStore.orderedNodes())
         if (items.isEmpty()) {
             setError(msg(R.string.err_no_points))
+            return false
+        }
+        val outsideAtStart = firstOutsidePoint()
+        if (outsideAtStart != null) {
+            setError(offscreenMessage(outsideAtStart))
             return false
         }
         generation++
@@ -395,6 +402,12 @@ object ClickEngine {
             is PlaybackPlan.Decision.Run -> {
                 cursor = nextCursor
                 val item = decision.item
+                val outsideNow = firstOutsideForItem(item)
+                if (outsideNow != null) {
+                    setError(offscreenMessage(outsideNow))
+                    finish(StopReason.ERROR, finishedAllCycles = false)
+                    return
+                }
                 val playItems = PlaybackPlan.build(AppStore.orderedNodes())
                 playbackPointTotal = playItems.size
                 val step = playItems.indexOfFirst { it.node.id == item.node.id }
@@ -653,6 +666,60 @@ object ClickEngine {
                 stop()
                 false
             }
+        }
+    }
+
+    private data class OutsideHit(
+        val index: Int,
+        val x: Float,
+        val y: Float,
+        val frame: ScreenSize
+    )
+
+    /**
+     * First stored point outside the current frame, or null if every point
+     * is inside or the frame cannot be read.
+     */
+    private fun firstOutsidePoint(): OutsideHit? {
+        val screen = currentFrameOrNull() ?: return null
+        for (node in AppStore.orderedNodes()) {
+            if (!screen.containsPoint(node.x, node.y)) {
+                return OutsideHit(node.order, node.x, node.y, screen)
+            }
+        }
+        return null
+    }
+
+    /** Next inject target: the click node, or either end of a drag pair. */
+    private fun firstOutsideForItem(item: PlaybackPlan.PlayItem): OutsideHit? {
+        val screen = currentFrameOrNull() ?: return null
+        if (!screen.containsPoint(item.node.x, item.node.y)) {
+            return OutsideHit(item.node.order, item.node.x, item.node.y, screen)
+        }
+        val end = item.end
+        if (end != null && !screen.containsPoint(end.x, end.y)) {
+            return OutsideHit(end.order, end.x, end.y, screen)
+        }
+        return null
+    }
+
+    private fun offscreenMessage(hit: OutsideHit): String =
+        OffscreenPoints.refusalMessage(
+            AppStore.language.value,
+            hit.index,
+            hit.x,
+            hit.y,
+            hit.frame.width,
+            hit.frame.height
+        )
+
+    private fun currentFrameOrNull(): ScreenSize? {
+        val ctx = AppStore.appContext ?: return null
+        return try {
+            val frame = ScreenMetrics.currentFrame(ctx)
+            if (frame.width > 0 && frame.height > 0) frame else null
+        } catch (_: Exception) {
+            null
         }
     }
 

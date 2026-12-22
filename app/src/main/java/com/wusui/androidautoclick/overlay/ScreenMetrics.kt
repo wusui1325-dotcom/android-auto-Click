@@ -53,6 +53,16 @@ object ScreenMetrics {
         return ScreenSize(w, h)
     }
 
+    /**
+     * Frame used to decide whether a stored point is on-screen.
+     * Same reconciled size as [realSize]: if [android.view.Display.getRealSize]
+     * disagrees with configuration, the configuration frame wins.
+     */
+    fun currentFrame(context: Context, configuration: Configuration? = null): ScreenSize {
+        val (w, h) = realSize(context, configuration)
+        return ScreenSize(w, h)
+    }
+
     /** Natural (ROTATION_0) pixel size for a stable uinput / digitizer ABS range. */
     fun nativeSize(context: Context): Pair<Int, Int> {
         val (w, h) = realSize(context)
