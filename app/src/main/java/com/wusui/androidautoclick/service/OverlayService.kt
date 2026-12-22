@@ -64,6 +64,7 @@ import com.wusui.androidautoclick.overlay.NodePopupCoords
 import com.wusui.androidautoclick.overlay.NodePopupModel
 import com.wusui.androidautoclick.overlay.OffscreenEdge
 import com.wusui.androidautoclick.overlay.OverlayGeometry
+import com.wusui.androidautoclick.overlay.PointCoordinates
 import com.wusui.androidautoclick.overlay.PointRef
 import com.wusui.androidautoclick.overlay.ScreenAwake
 import com.wusui.androidautoclick.overlay.ScreenMetrics
@@ -2060,6 +2061,12 @@ class OverlayService : Service() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 setPadding(0, 0, 0, dp(6))
             })
+            val (rX, etX) = fieldRow(s(R.string.node_x), PointCoordinates.formatStored(live.x))
+            etX.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+            addView(rX)
+            val (rY, etY) = fieldRow(s(R.string.node_y), PointCoordinates.formatStored(live.y))
+            etY.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+            addView(rY)
             val (r1, etInterval) = fieldRow(intervalLabel, shownGap.toString())
             addView(r1)
             val (rTap, etTap) = fieldRow(s(R.string.node_tap_duration), live.tapDurationMs.toString())
@@ -2075,6 +2082,24 @@ class OverlayService : Service() {
                 minHeight = touchPx()
                 setPadding(dp(8), dp(12), dp(8), dp(8))
                 setOnClickListener {
+                    val xRaw = etX.text.toString()
+                    val yRaw = etY.text.toString()
+                    val xPrefill = PointCoordinates.formatStored(live.x)
+                    val yPrefill = PointCoordinates.formatStored(live.y)
+                    val x = if (xRaw.trim() == xPrefill) {
+                        live.x
+                    } else {
+                        PointCoordinates.parseTypedInteger(xRaw)?.toFloat()
+                    }
+                    val y = if (yRaw.trim() == yPrefill) {
+                        live.y
+                    } else {
+                        PointCoordinates.parseTypedInteger(yRaw)?.toFloat()
+                    }
+                    if (x == null || y == null) {
+                        toast(s(R.string.toast_invalid_coordinate))
+                        return@setOnClickListener
+                    }
                     val edit = FormParse.parseNode(
                         intervalRaw = etInterval.text.toString(),
                         tapRaw = if (live.kind == NodeKind.CLICK) etTap.text.toString() else null,
@@ -2085,6 +2110,9 @@ class OverlayService : Service() {
                     if (edit == null) {
                         toast(s(R.string.toast_invalid_number))
                         return@setOnClickListener
+                    }
+                    if (x != live.x || y != live.y) {
+                        AppStore.moveNode(live.id, x, y)
                     }
                     AppStore.setNodeTiming(live.id, edit.intervalMs, edit.tapDurationMs, edit.clickCount)
                     dismissPopup()

@@ -157,12 +157,15 @@
 <string name="node_tap_duration">点击时长(ms,≥1)</string>
     
 <string name="node_click_count">单次点击次数</string>
+    <string name="node_x">X 坐标</string>
+    <string name="node_y">Y 坐标</string>
     <string name="node_popup_coords">坐标 X %1$s · Y %2$s</string>
     <string name="node_popup_coords_outside">坐标 X %1$s · Y %2$s（画面外）</string>
     
 <string name="apply">应用</string>
     
 <string name="toast_node_updated">已更新点 %1$d</string>
+    <string name="toast_invalid_coordinate">坐标无效，请输入整数</string>
 
     
 <string name="params_title">参数调整</string>

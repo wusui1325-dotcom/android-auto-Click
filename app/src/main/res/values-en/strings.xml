@@ -157,12 +157,15 @@
 <string name="node_tap_duration">Tap duration (ms, ≥1)</string>
     
 <string name="node_click_count">Taps per cycle</string>
+    <string name="node_x">X coordinate</string>
+    <string name="node_y">Y coordinate</string>
     <string name="node_popup_coords">Coordinates X %1$s · Y %2$s</string>
     <string name="node_popup_coords_outside">Coordinates X %1$s · Y %2$s (outside)</string>
     
 <string name="apply">Apply</string>
     
 <string name="toast_node_updated">Updated point %1$d</string>
+    <string name="toast_invalid_coordinate">Invalid coordinate. Enter a whole number.</string>
 
     
 <string name="params_title">Parameters</string>
