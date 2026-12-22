@@ -31,6 +31,29 @@ object ScreenMetrics {
         return ScreenSize(w, h)
     }
 
+    /**
+     * Pixel size that follows this context's Configuration
+     * ([android.util.DisplayMetrics] width/height).
+     */
+    fun configurationSize(context: Context): Pair<Int, Int> {
+        return try {
+            val dm = context.resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
+        } catch (_: Exception) {
+            0 to 0
+        }
+    }
+
+    /**
+     * Frame for pulling one point back on screen. Uses Configuration when
+     * [Display.getRealSize] disagrees with it in orientation.
+     */
+    fun frameForPointPull(context: Context): ScreenSize {
+        val live = liveDisplaySize(context)
+        val config = configurationSize(context)
+        return OverlayGeometry.frameForPull(live.first, live.second, config.first, config.second)
+    }
+
     /** Natural (ROTATION_0) pixel size for a stable uinput / digitizer ABS range. */
     fun nativeSize(context: Context): Pair<Int, Int> {
         val (w, h) = realSize(context)

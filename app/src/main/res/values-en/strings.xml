@@ -148,6 +148,7 @@
     <string name="err_root_disconnected">Root connection was lost</string>
     <string name="params_swipe_duration">Swipe duration (ms)</string>
     <string name="action_delete_node">Delete point</string>
+    <string name="action_pull_on_screen">Pull on screen</string>
     <string name="toast_scheme_deleted">Deleted “%1$s”</string>
 </resources>
 

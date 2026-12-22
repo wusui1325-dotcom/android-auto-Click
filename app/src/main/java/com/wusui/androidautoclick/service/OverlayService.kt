@@ -1170,6 +1170,23 @@ class OverlayService : Service() {
                     toast(s(R.string.toast_node_updated, live.order))
                 }
             })
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.action_pull_on_screen)
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding(0, dp(12), 0, 0)
+                setOnClickListener {
+                    val liveNow = AppStore.nodes.value.find { it.id == live.id } ?: live
+                    val frame = ScreenMetrics.frameForPointPull(this@OverlayService)
+                    val pulled = OverlayGeometry.nearestInsidePixel(liveNow.x, liveNow.y, frame)
+                    if (pulled.first != liveNow.x || pulled.second != liveNow.y) {
+                        AppStore.moveNode(liveNow.id, pulled.first, pulled.second)
+                        refreshMarkers()
+                        dismissPopup()
+                    }
+                }
+            })
             if (AppStore.sessionType.value != SessionType.SINGLE) {
                 addView(TextView(this@OverlayService).apply {
                     text = s(R.string.action_delete_node)

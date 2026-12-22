@@ -271,6 +271,72 @@ object OverlayGeometry {
     fun countPointsOutside(points: Iterable<Pair<Float, Float>>, screen: ScreenSize): Int =
         points.count { !screen.containsPoint(it.first, it.second) }
 
+    /** True when one size is landscape (w > h) and the other is portrait (h > w). */
+    fun orientationsDisagree(widthA: Int, heightA: Int, widthB: Int, heightB: Int): Boolean {
+        if (widthA <= 0 || heightA <= 0 || widthB <= 0 || heightB <= 0) return false
+        val aLand = widthA > heightA
+        val aPort = heightA > widthA
+        val bLand = widthB > heightB
+        val bPort = heightB > widthB
+        return (aLand && bPort) || (aPort && bLand)
+    }
+
+    /**
+     * Frame used when pulling a point back on screen.
+     * [Display.getRealSize] is preferred when it agrees in orientation with
+     * Configuration. If the two disagree, Configuration is the current frame
+     * (getRealSize can stay portrait after a landscape rotate, or the reverse).
+     */
+    fun frameForPull(
+        realW: Int,
+        realH: Int,
+        configW: Int,
+        configH: Int
+    ): ScreenSize {
+        val realOk = realW > 0 && realH > 0
+        val configOk = configW > 0 && configH > 0
+        if (realOk && configOk && orientationsDisagree(realW, realH, configW, configH)) {
+            return ScreenSize(configW, configH)
+        }
+        if (realOk) return ScreenSize(realW, realH)
+        if (configOk) return ScreenSize(configW, configH)
+        return ScreenSize(1, 1)
+    }
+
+    /**
+     * Nearest pixel inside [screen]. A point already inside, including the
+     * last inside pixel (`width - 1`, `height - 1`), is returned unchanged.
+     */
+    fun nearestInsidePixel(x: Float, y: Float, screen: ScreenSize): Pair<Float, Float> {
+        if (screen.containsPoint(x, y)) return x to y
+        if (screen.width <= 0 || screen.height <= 0) return x to y
+        val maxX = (screen.width - 1).toFloat()
+        val maxY = (screen.height - 1).toFloat()
+        val nx = if (x.isFinite()) x.coerceIn(0f, maxX) else 0f
+        val ny = if (y.isFinite()) y.coerceIn(0f, maxY) else 0f
+        return nx to ny
+    }
+
+    /**
+     * Move only [index] onto the current pull frame. Other points stay put.
+     * An inside point is left unchanged.
+     */
+    fun pullOnePointOntoFrame(
+        points: List<Pair<Float, Float>>,
+        index: Int,
+        realW: Int,
+        realH: Int,
+        configW: Int,
+        configH: Int
+    ): List<Pair<Float, Float>> {
+        if (index !in points.indices) return points
+        val frame = frameForPull(realW, realH, configW, configH)
+        val (x, y) = points[index]
+        val pulled = nearestInsidePixel(x, y, frame)
+        if (pulled.first == x && pulled.second == y) return points
+        return points.mapIndexed { i, p -> if (i == index) pulled else p }
+    }
+
     /**
      * Popup placement: ~82% width, preferred top at 22% of height, height capped
      * so the panel stays on-screen (caller puts content in a ScrollView).

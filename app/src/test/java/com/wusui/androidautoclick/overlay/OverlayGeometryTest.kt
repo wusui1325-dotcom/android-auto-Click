@@ -441,4 +441,92 @@ class OverlayGeometryTest {
             )
         )
     }
+
+    @Test
+    fun pullOnePoint_offScreenMovesToNearestInsidePixel() {
+        val points = listOf(2000f to 100f, 100f to 200f)
+        val pulled = OverlayGeometry.pullOnePointOntoFrame(
+            points,
+            index = 0,
+            realW = 1080,
+            realH = 2400,
+            configW = 1080,
+            configH = 2400
+        )
+        assertEquals(1079f, pulled[0].first)
+        assertEquals(100f, pulled[0].second)
+        assertEquals(100f, pulled[1].first)
+        assertEquals(200f, pulled[1].second)
+    }
+
+    @Test
+    fun pullOnePoint_insidePointStays() {
+        val points = listOf(540f to 1200f, 100f to 200f)
+        val pulled = OverlayGeometry.pullOnePointOntoFrame(
+            points,
+            index = 0,
+            realW = 1080,
+            realH = 2400,
+            configW = 1080,
+            configH = 2400
+        )
+        assertEquals(540f, pulled[0].first)
+        assertEquals(1200f, pulled[0].second)
+        assertEquals(100f, pulled[1].first)
+        assertEquals(200f, pulled[1].second)
+    }
+
+    @Test
+    fun pullOnePoint_otherPointUnchanged() {
+        val points = listOf(-20f to 50f, 300f to 400f)
+        val pulled = OverlayGeometry.pullOnePointOntoFrame(
+            points,
+            index = 0,
+            realW = 1080,
+            realH = 2400,
+            configW = 1080,
+            configH = 2400
+        )
+        assertEquals(0f, pulled[0].first)
+        assertEquals(50f, pulled[0].second)
+        assertEquals(300f, pulled[1].first)
+        assertEquals(400f, pulled[1].second)
+    }
+
+    @Test
+    fun pullOnePoint_lastInsidePixelIsInside() {
+        val screen = OverlayGeometry.frameForPull(1080, 2400, 1080, 2400)
+        assertTrue(screen.containsPoint(1079f, 2399f))
+        val stayed = OverlayGeometry.nearestInsidePixel(1079f, 2399f, screen)
+        assertEquals(1079f, stayed.first)
+        assertEquals(2399f, stayed.second)
+    }
+
+    @Test
+    fun pullOnePoint_stalePortraitSizeWithLandscapeConfig_pullsBelowLandscapeFrame() {
+        // getRealSize still portrait 1080x2400; Configuration is landscape 2400x1080.
+        // y=1500 is inside the stale portrait height but below the landscape frame.
+        val points = listOf(200f to 1500f, 80f to 90f)
+        val frame = OverlayGeometry.frameForPull(
+            realW = 1080,
+            realH = 2400,
+            configW = 2400,
+            configH = 1080
+        )
+        assertEquals(2400, frame.width)
+        assertEquals(1080, frame.height)
+        val pulled = OverlayGeometry.pullOnePointOntoFrame(
+            points,
+            index = 0,
+            realW = 1080,
+            realH = 2400,
+            configW = 2400,
+            configH = 1080
+        )
+        assertEquals(200f, pulled[0].first)
+        assertEquals(1079f, pulled[0].second)
+        assertEquals(80f, pulled[1].first)
+        assertEquals(90f, pulled[1].second)
+        assertTrue(frame.containsPoint(pulled[0].first, pulled[0].second))
+    }
 }
