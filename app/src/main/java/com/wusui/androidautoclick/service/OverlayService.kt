@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.text.InputType
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -26,12 +27,13 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.ServiceCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickEngine
@@ -44,6 +46,9 @@ import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.ui.FlatIconView
+import com.wusui.androidautoclick.ui.layout.AdaptLayout
+import com.wusui.androidautoclick.ui.layout.CappedHorizontalScroll
+import com.wusui.androidautoclick.ui.layout.CappedVerticalScroll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -91,6 +96,9 @@ class OverlayService : Service() {
     private var draggingMarker = false
     private var markersDirty = true
     private var popupView: View? = null
+    private var panelContentHeight = 0
+    private var panelImeInset = 0
+    private var panelFieldFocused = false
     private var scope: CoroutineScope? = null
     private var observeJob: Job? = null
     private var lastScreenW = 0
@@ -385,6 +393,12 @@ class OverlayService : Service() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 setFitInsetsTypes(0)
             }
+            if (focusable) {
+                // Position is adjusted from IME insets / a keyboard reserve.
+                // ADJUST_RESIZE would fight that and is unreliable on overlays.
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+            }
         }
     }
 
@@ -493,9 +507,6 @@ class OverlayService : Service() {
         val st = ClickEngine.status.value
         val vertical = AppStore.barVertical.value
         val sizeIdx = AppStore.barSize.value
-        val scale = when (sizeIdx) { 0 -> 0.82f; 2 -> 1.22f; else -> 1f }
-        fun sdp(v: Int) = (dp(v) * scale).toInt().coerceAtLeast(1)
-
         if (!barCenterInited) {
             barCenterX = dp(12) + dp(120).toFloat()
             barCenterY = dp(140) + dp(28).toFloat()
@@ -505,7 +516,7 @@ class OverlayService : Service() {
         val row = LinearLayout(this).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(sdp(6), sdp(6), sdp(6), sdp(6))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
                 setColor(Color.parseColor("#F2F2F7"))
@@ -515,13 +526,17 @@ class OverlayService : Service() {
         }
 
         fun iconBtn(kind: FlatIconView.Kind, label: String, danger: Boolean = false, onClick: () -> Unit) {
+            val density = resources.displayMetrics.density
+            val touch = AdaptLayout.touchMinPx(density)
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(sdp(8), sdp(4), sdp(8), sdp(4))
+                minimumWidth = touch
+                minimumHeight = touch
+                setPadding(dp(8), dp(4), dp(8), dp(4))
                 setOnClickListener { onClick() }
             }
-            val iconSize = sdp(22)
+            val iconSize = AdaptLayout.barIconPx(density, sizeIdx)
             col.addView(FlatIconView(this).apply {
                 this.kind = kind
                 ink = if (danger) Color.parseColor("#8A8A8E") else Color.parseColor("#1D1D1F")
@@ -530,8 +545,10 @@ class OverlayService : Service() {
             col.addView(TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
                 setTextColor(Color.parseColor("#6E6E73"))
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, sdp(9).toFloat().coerceAtLeast(8f))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, AdaptLayout.barLabelSp(sizeIdx))
             })
             row.addView(col)
         }
@@ -606,16 +623,28 @@ class OverlayService : Service() {
             }
         }
 
-        val content: View = when {
-            expanded && vertical -> ScrollView(this).apply {
+        val (sw, sh) = screenSize()
+        val cutout = ScreenMetrics.cutoutInsets(this)
+        val (maxW, maxH) = AdaptLayout.barViewportPx(
+            sw, sh,
+            cutout.left, cutout.top, cutout.right, cutout.bottom,
+            resources.displayMetrics.density
+        )
+        // Always cap, including the collapsed bar: a large font or a short
+        // landscape window can push even two buttons past the safe area.
+        val content: View = if (vertical) {
+            CappedVerticalScroll(this, maxW, maxH).apply {
+                isVerticalScrollBarEnabled = true
+                isHorizontalScrollBarEnabled = false
+                isFillViewport = false
+                addView(row)
+            }
+        } else {
+            CappedHorizontalScroll(this, maxW, maxH).apply {
+                isHorizontalScrollBarEnabled = true
                 isVerticalScrollBarEnabled = false
                 addView(row)
             }
-            expanded && !vertical -> HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row)
-            }
-            else -> row
         }
 
         val host = DragShell(this).apply { addView(content) }
@@ -1026,8 +1055,14 @@ class OverlayService : Service() {
     // ── Popups ─────────────────────────────────────────────────
 
     private fun dismissPopup() {
-        popupView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        popupView?.let {
+            ViewCompat.setOnApplyWindowInsetsListener(it, null)
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+        }
         popupView = null
+        panelContentHeight = 0
+        panelImeInset = 0
+        panelFieldFocused = false
     }
 
     private fun showPanel(title: String, build: LinearLayout.() -> Unit) {
@@ -1053,71 +1088,147 @@ class OverlayService : Service() {
             text = s(R.string.action_close)
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#6E6E73"))
-            setPadding(0, dp(14), 0, 0)
+            minHeight = touchPx()
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener { dismissPopup() }
         })
-        val (sw, sh) = screenSize()
-        val layout = OverlayGeometry.panelLayout(sw, sh, minMargin = dp(8))
+        val frame = currentPanelFrame()
         card.measure(
-            View.MeasureSpec.makeMeasureSpec(layout.width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(layout.maxHeight, View.MeasureSpec.AT_MOST)
+            View.MeasureSpec.makeMeasureSpec(frame.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val contentHeight = card.measuredHeight.coerceAtLeast(1).coerceAtMost(layout.maxHeight)
-        val inner: View = if (card.measuredHeight > layout.maxHeight) {
-            ScrollView(this).apply {
-                isVerticalScrollBarEnabled = true
-                addView(
-                    card,
-                    FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.WRAP_CONTENT
-                    )
+        panelContentHeight = card.measuredHeight.coerceAtLeast(1)
+        val windowHeight = panelContentHeight.coerceAtMost(frame.maxHeight).coerceAtLeast(1)
+        val scroller = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            isHorizontalScrollBarEnabled = false
+            addView(
+                card,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
                 )
-            }
-        } else {
-            card
+            )
         }
         val host = PopupHost(this) { dismissPopup() }.apply {
             addView(
-                inner,
+                scroller,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 )
             )
         }
-        val lp = baseLp(layout.width, contentHeight, focusable = true, watchOutside = true).apply {
-            x = layout.x
-            y = layout.y
+        val lp = baseLp(frame.width, windowHeight, focusable = true, watchOutside = true).apply {
+            x = frame.x
+            y = frame.topFor(windowHeight)
         }
         try {
             windowManager.addView(host, lp)
             popupView = host
+            ViewCompat.setOnApplyWindowInsetsListener(host) { view, insets ->
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                if (ime != panelImeInset) {
+                    panelImeInset = ime
+                    view.post { placePanel() }
+                }
+                insets
+            }
+            host.post { ViewCompat.requestApplyInsets(host) }
         } catch (_: Exception) {
             toast(s(R.string.toast_popup_fail, title))
         }
     }
 
+    private fun touchPx(): Int = AdaptLayout.touchMinPx(resources.displayMetrics.density)
+
+    private fun effectiveIme(): Int {
+        if (panelImeInset > 0) return panelImeInset
+        if (!panelFieldFocused) return 0
+        val (_, sh) = screenSize()
+        return AdaptLayout.keyboardReservePx(sh, resources.displayMetrics.density)
+    }
+
+    private fun currentPanelFrame(): AdaptLayout.PanelFrame {
+        val (sw, sh) = screenSize()
+        val cutout = ScreenMetrics.cutoutInsets(this)
+        return AdaptLayout.overlayPanel(
+            screenW = sw,
+            screenH = sh,
+            density = resources.displayMetrics.density,
+            safeLeft = cutout.left,
+            safeTop = cutout.top,
+            safeRight = cutout.right,
+            safeBottom = cutout.bottom,
+            imeBottom = effectiveIme()
+        )
+    }
+
+    /** Move the open panel so the focused field stays above the keyboard. */
+    private fun placePanel() {
+        val host = popupView ?: return
+        val frame = currentPanelFrame()
+        val h = panelContentHeight.coerceAtMost(frame.maxHeight).coerceAtLeast(1)
+        val top = frame.topFor(h)
+        val lp = host.layoutParams as? WindowManager.LayoutParams ?: return
+        if (lp.x == frame.x && lp.y == top && lp.width == frame.width && lp.height == h) return
+        lp.x = frame.x
+        lp.y = top
+        lp.width = frame.width
+        lp.height = h
+        try {
+            windowManager.updateViewLayout(host, lp)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun EditText.trackPanelIme() {
+        setOnFocusChangeListener { v, hasFocus ->
+            panelFieldFocused = hasFocus
+            v.post { placePanel() }
+        }
+    }
+
     private fun fieldRow(label: String, value: String): Pair<LinearLayout, EditText> {
+        val frame = currentPanelFrame()
+        val inner = (frame.width - dp(32)).coerceAtLeast(1)
+        val stack = AdaptLayout.stackFields(inner, resources.displayMetrics.density)
+        val touch = touchPx()
         val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (stack) Gravity.START else Gravity.CENTER_VERTICAL
             setPadding(0, dp(6), 0, dp(6))
         }
         row.addView(TextView(this).apply {
             text = label
             setTextColor(Color.parseColor("#1D1D1F"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                if (stack) LinearLayout.LayoutParams.MATCH_PARENT else 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                if (stack) 0f else 1f
+            )
         })
+        val fieldWidth = dp(104).coerceAtLeast(touch)
         val et = EditText(this).apply {
             setText(value)
             inputType = InputType.TYPE_CLASS_NUMBER
             setTextColor(Color.parseColor("#1D1D1F"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setBackgroundColor(Color.parseColor("#E5E5EA"))
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            minWidth = dp(88)
+            minimumHeight = touch
+            minWidth = 0
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            trackPanelIme()
+            layoutParams = if (stack) {
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+            } else {
+                LinearLayout.LayoutParams(fieldWidth, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
         }
         row.addView(et)
         return row to et
@@ -1151,7 +1262,8 @@ class OverlayService : Service() {
                 setTextColor(Color.parseColor("#1D1D1F"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(12), 0, 0)
+                minHeight = touchPx()
+                setPadding(dp(8), dp(12), dp(8), dp(8))
                 setOnClickListener {
                     val interval = etInterval.text.toString().toLongOrNull()?.coerceAtLeast(0)
                         ?: live.intervalToNextMs
@@ -1176,7 +1288,8 @@ class OverlayService : Service() {
                     gravity = Gravity.CENTER
                     setTextColor(Color.parseColor("#FF3B30"))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setPadding(0, dp(12), 0, 0)
+                    minHeight = touchPx()
+                    setPadding(dp(8), dp(12), dp(8), dp(8))
                     setOnClickListener {
                         AppStore.removeNodeOrGroup(live.id)
                         dismissPopup()
@@ -1211,6 +1324,8 @@ class OverlayService : Service() {
             val jitterTv = TextView(this@OverlayService).apply {
                 text = if (jitter) s(R.string.jitter_on) else s(R.string.jitter_off)
                 setTextColor(Color.parseColor("#1D1D1F"))
+                minHeight = touchPx()
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(10), 0, dp(10))
                 setOnClickListener {
                     jitter = !jitter
@@ -1224,7 +1339,8 @@ class OverlayService : Service() {
                 setTextColor(Color.parseColor("#1D1D1F"))
                 typeface = Typeface.DEFAULT_BOLD
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setPadding(0, dp(8), 0, 0)
+                minHeight = touchPx()
+                setPadding(dp(8), dp(8), dp(8), dp(8))
                 setOnClickListener {
                     val cycles = etCycles.text.toString().let { raw ->
                         if (raw.isBlank()) -1
@@ -1258,7 +1374,10 @@ class OverlayService : Service() {
                 setTextColor(Color.parseColor("#1D1D1F"))
                 setHintTextColor(Color.parseColor("#8E8E93"))
                 setBackgroundColor(Color.parseColor("#E5E5EA"))
-                setPadding(dp(10), dp(8), dp(10), dp(8))
+                minimumHeight = touchPx()
+                minWidth = 0
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                trackPanelIme()
             }
             addView(et)
             addView(TextView(this@OverlayService).apply {
@@ -1266,7 +1385,8 @@ class OverlayService : Service() {
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.parseColor("#1D1D1F"))
-                setPadding(0, dp(12), 0, 0)
+                minHeight = touchPx()
+                setPadding(dp(8), dp(12), dp(8), dp(8))
                 setOnClickListener {
                     val name = et.text.toString().trim()
                     if (AppStore.saveScheme(name)) {
@@ -1299,6 +1419,10 @@ class OverlayService : Service() {
                     )
                     setTextColor(Color.parseColor("#1D1D1F"))
                     setPadding(0, dp(8), dp(8), dp(8))
+                    minHeight = touchPx()
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER_VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener {
                         if (ClickEngine.status.value.running) ClickEngine.stop()
@@ -1315,7 +1439,9 @@ class OverlayService : Service() {
                     setTextColor(Color.parseColor("#FF3B30"))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                     typeface = Typeface.DEFAULT_BOLD
-                    setPadding(dp(10), dp(6), dp(6), dp(6))
+                    minWidth = touchPx()
+                    minHeight = touchPx()
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
                     setOnClickListener {
                         AppStore.deleteScheme(name)
                         toast(s(R.string.toast_scheme_deleted, name))

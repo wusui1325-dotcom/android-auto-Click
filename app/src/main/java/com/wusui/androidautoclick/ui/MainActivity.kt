@@ -13,14 +13,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -31,8 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +63,9 @@ import com.wusui.androidautoclick.service.PermissionHelper
 import com.wusui.androidautoclick.ui.components.SectionLabel
 import com.wusui.androidautoclick.ui.components.SettingsCard
 import com.wusui.androidautoclick.ui.components.SettingsRow
+import com.wusui.androidautoclick.ui.layout.AdaptLayout
+import com.wusui.androidautoclick.ui.layout.settingsColumn
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -88,7 +97,7 @@ class MainActivity : AppCompatActivity() {
 }
 
 @Composable
-private fun HomeScreen() {
+internal fun HomeScreen() {
     val context = LocalContext.current
     var a11y by remember { mutableStateOf(PermissionHelper.isAccessibilityEnabled(context)) }
     var overlay by remember { mutableStateOf(PermissionHelper.canDrawOverlay(context)) }
@@ -139,13 +148,46 @@ private fun HomeScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(AppColors.bg())
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val bars = WindowInsets.safeDrawing.union(WindowInsets.ime)
+    val minContentPx = with(density) { 160.dp.roundToPx() }
+    val insets = AdaptLayout.cappedInsets(
+        widthPx = constraints.maxWidth,
+        heightPx = constraints.maxHeight,
+        left = bars.getLeft(density, direction),
+        top = bars.getTop(density),
+        right = bars.getRight(density, direction),
+        bottom = bars.getBottom(density),
+        minContentPx = minContentPx
+    )
+    val usableW = with(density) { (constraints.maxWidth - insets.left - insets.right).toDp() }
+    val usableH = with(density) { (constraints.maxHeight - insets.top - insets.bottom).toDp() }
+    val metrics = AdaptLayout.pageMetrics(
+        usableW.value.roundToInt(),
+        usableH.value.roundToInt()
+    )
+    Column(
+        Modifier
+            .align(Alignment.TopCenter)
+            .padding(
+                start = with(density) { insets.left.toDp() },
+                top = with(density) { insets.top.toDp() },
+                end = with(density) { insets.right.toDp() },
+                bottom = with(density) { insets.bottom.toDp() }
+            )
+            .settingsColumn(metrics)
+            .testTag("settings-column")
             .verticalScroll(rememberScrollState())
-            .padding(20.dp)
+            .padding(
+                horizontal = metrics.horizontalPaddingDp.dp,
+                vertical = metrics.verticalPaddingDp.dp
+            )
     ) {
         Text(
             "AUTO-C",
@@ -160,9 +202,9 @@ private fun HomeScreen() {
             color = AppColors.secondary(),
             fontSize = 12.sp
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(metrics.headerGapDp.dp))
 
-        SectionLabel(stringResource(R.string.section_permissions))
+        SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_permissions))
         SettingsCard {
             SettingsRow(
                 title = stringResource(R.string.a11y_title),
@@ -186,9 +228,9 @@ private fun HomeScreen() {
                 onClick = { if (!overlay) PermissionHelper.openOverlaySettings(context) }
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(metrics.sectionGapDp.dp))
 
-        SectionLabel(stringResource(R.string.section_click_method))
+        SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_click_method))
         SettingsCard {
             val a11ySelected = clickBackend == ClickBackend.ACCESSIBILITY
             SettingsRow(
@@ -219,9 +261,9 @@ private fun HomeScreen() {
                 title = stringResource(R.string.root_record_hint)
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(metrics.sectionGapDp.dp))
 
-        SectionLabel(stringResource(R.string.section_language))
+        SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_language))
         SettingsCard {
             AppLang.entries.forEach { lang ->
                 val selected = lang == currentLang
@@ -239,9 +281,9 @@ private fun HomeScreen() {
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(metrics.sectionGapDp.dp))
 
-        SectionLabel(stringResource(R.string.section_control_bar))
+        SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_control_bar))
         SettingsCard {
             SettingsRow(
                 title = stringResource(R.string.bar_orientation),
@@ -263,9 +305,9 @@ private fun HomeScreen() {
                 onClick = { AppStore.setBarSize((barSize + 1) % 3) }
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(metrics.sectionGapDp.dp))
 
-        SectionLabel(stringResource(R.string.section_start))
+        SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_start))
         SettingsCard {
             if (overlayRunning) {
                 SettingsRow(
@@ -309,8 +351,8 @@ private fun HomeScreen() {
         }
 
         if (pickType && ready && !overlayRunning) {
-            Spacer(Modifier.height(12.dp))
-            SectionLabel(stringResource(R.string.section_start_type))
+            Spacer(Modifier.height(if (metrics.shortHeight) 8.dp else 12.dp))
+            SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_start_type))
             SettingsCard {
                 SessionType.entries.forEach { type ->
                     SettingsRow(
@@ -339,8 +381,8 @@ private fun HomeScreen() {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        SectionLabel(stringResource(R.string.section_help))
+        Spacer(Modifier.height(metrics.sectionGapDp.dp))
+        SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_help))
         SettingsCard {
             SettingsRow(
                 title = stringResource(R.string.help_title),
@@ -348,8 +390,8 @@ private fun HomeScreen() {
             )
         }
 
-        Spacer(Modifier.height(16.dp))
-        SectionLabel(stringResource(R.string.section_about))
+        Spacer(Modifier.height(metrics.sectionGapDp.dp))
+        SectionLabel(compact = metrics.shortHeight, text = stringResource(R.string.section_about))
         SettingsCard {
             SettingsRow(
                 title = stringResource(R.string.about_title),
@@ -360,6 +402,7 @@ private fun HomeScreen() {
                 )
             )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(metrics.sectionGapDp.dp))
+    }
     }
 }
