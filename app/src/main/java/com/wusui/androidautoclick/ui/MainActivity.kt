@@ -67,6 +67,9 @@ import com.wusui.androidautoclick.service.OverlayService
 import com.wusui.androidautoclick.service.PermissionHelper
 import com.wusui.androidautoclick.ui.components.SectionLabel
 import com.wusui.androidautoclick.ui.components.SettingsCard
+import com.wusui.androidautoclick.ui.components.SettingsGroup
+import com.wusui.androidautoclick.ui.components.SettingsNote
+import com.wusui.androidautoclick.ui.components.SettingsOrder
 import com.wusui.androidautoclick.ui.components.SettingsRow
 import com.wusui.androidautoclick.ui.layout.AdaptLayout
 import com.wusui.androidautoclick.ui.layout.settingsColumn
@@ -357,6 +360,7 @@ private fun PermissionsBlock(
     compact: Boolean = false
 ) {
     val context = LocalContext.current
+    SettingsGroup(SettingsOrder.PERMISSIONS) {
     SectionLabel(compact = compact, text = stringResource(R.string.section_permissions))
     SettingsCard {
         SettingsRow(
@@ -371,6 +375,8 @@ private fun PermissionsBlock(
             },
             trailing = if (a11y) "✓" else stringResource(R.string.go_enable),
             showArrow = !a11y,
+            emphasizeTrailing = !a11y,
+            dividerBelow = true,
             onClick = { if (!a11y) PermissionHelper.openAccessibilitySettings(context) }
         )
         SettingsRow(
@@ -378,8 +384,10 @@ private fun PermissionsBlock(
             subtitle = if (overlay) stringResource(R.string.overlay_on) else stringResource(R.string.overlay_off_hint),
             trailing = if (overlay) "✓" else stringResource(R.string.go_enable),
             showArrow = !overlay,
+            emphasizeTrailing = !overlay,
             onClick = { if (!overlay) PermissionHelper.openOverlaySettings(context) }
         )
+    }
     }
 }
 
@@ -392,6 +400,7 @@ private fun MethodBlock(
     compact: Boolean = false
 ) {
     val context = LocalContext.current
+    SettingsGroup(SettingsOrder.CLICK_METHOD) {
     SectionLabel(compact = compact, text = stringResource(R.string.section_click_method))
     SettingsCard {
         val a11ySelected = clickBackend == ClickBackend.ACCESSIBILITY
@@ -400,6 +409,9 @@ private fun MethodBlock(
             subtitle = stringResource(R.string.click_method_a11y_sub),
             trailing = if (a11ySelected) "✓" else "",
             showArrow = !a11ySelected,
+            selected = a11ySelected,
+            emphasizeTrailing = a11ySelected,
+            dividerBelow = true,
             onClick = { AppStore.setClickBackend(ClickBackend.ACCESSIBILITY) }
         )
         val rootSelected = clickBackend == ClickBackend.ROOT
@@ -412,6 +424,9 @@ private fun MethodBlock(
                 else -> rootStatusLabel
             },
             showArrow = !rootSelected || rootStatus != RootStatus.AUTHORIZED,
+            selected = rootSelected,
+            emphasizeTrailing = rootSelected && rootStatus == RootStatus.AUTHORIZED,
+            dividerBelow = true,
             onClick = {
                 AppStore.setClickBackend(ClickBackend.ROOT)
                 if (rootStatus != RootStatus.AUTHORIZED && !rootBusy) {
@@ -419,23 +434,27 @@ private fun MethodBlock(
                 }
             }
         )
-        SettingsRow(
-            title = stringResource(R.string.root_record_hint)
-        )
+        SettingsNote(stringResource(R.string.root_record_hint))
+    }
     }
 }
 
 @Composable
 private fun LanguageBlock(currentLang: AppLang, compact: Boolean = false) {
     val context = LocalContext.current
+    SettingsGroup(SettingsOrder.LANGUAGE) {
     SectionLabel(compact = compact, text = stringResource(R.string.section_language))
     SettingsCard {
-        AppLang.entries.forEach { lang ->
+        val langs = AppLang.entries
+        langs.forEachIndexed { index, lang ->
             val selected = lang == currentLang
             SettingsRow(
                 title = stringResource(lang.labelRes()),
                 trailing = if (selected) "✓" else "",
                 showArrow = !selected,
+                selected = selected,
+                emphasizeTrailing = selected,
+                dividerBelow = index != langs.lastIndex,
                 onClick = {
                     if (!selected) {
                         AppStore.setLanguage(lang.tag)
@@ -446,6 +465,7 @@ private fun LanguageBlock(currentLang: AppLang, compact: Boolean = false) {
             )
         }
     }
+    }
 }
 
 @Composable
@@ -455,6 +475,7 @@ private fun BarBlock(
     overlayRunning: Boolean,
     compact: Boolean = false
 ) {
+    SettingsGroup(SettingsOrder.CONTROL_BAR) {
     SectionLabel(compact = compact, text = stringResource(R.string.section_control_bar))
     SettingsCard {
         SettingsRow(
@@ -462,6 +483,8 @@ private fun BarBlock(
             subtitle = if (barVertical) stringResource(R.string.bar_vertical_now) else stringResource(R.string.bar_horizontal_now),
             trailing = if (barVertical) stringResource(R.string.bar_to_horizontal) else stringResource(R.string.bar_to_vertical),
             showArrow = true,
+            emphasizeTrailing = true,
+            dividerBelow = true,
             onClick = { AppStore.setBarVertical(!barVertical) }
         )
         val sizeLabel = when (barSize) {
@@ -474,9 +497,11 @@ private fun BarBlock(
             subtitle = stringResource(R.string.bar_size_hint, sizeLabel),
             trailing = sizeLabel,
             showArrow = true,
+            emphasizeTrailing = true,
             onClick = { AppStore.setBarSize((barSize + 1) % 3) }
         )
         RecenterRow(overlayRunning)
+    }
     }
 }
 
@@ -498,14 +523,17 @@ private fun StartBlock(
 ) {
     val context = LocalContext.current
     val pending = sessionOpen && pointCount > 0 && !overlayRunning
+    val startProminent = ready || overlayRunning
+    SettingsGroup(SettingsOrder.START) {
     SectionLabel(compact = compact, text = stringResource(R.string.section_start))
-    SettingsCard {
+    SettingsCard(prominent = startProminent) {
         if (overlayRunning) {
             SettingsRow(
                 title = stringResource(R.string.bar_running_title),
                 subtitle = stringResource(R.string.bar_running_sub),
                 trailing = stringResource(R.string.close),
                 showArrow = true,
+                prominent = true,
                 onClick = {
                     context.startService(
                         Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_HIDE)
@@ -522,6 +550,8 @@ private fun StartBlock(
                 ),
                 trailing = stringResource(R.string.start),
                 showArrow = true,
+                prominent = ready,
+                emphasizeTrailing = true,
                 onClick = { ensureReady(onContinue) }
             )
             SettingsRow(
@@ -540,6 +570,8 @@ private fun StartBlock(
                 ),
                 trailing = stringResource(R.string.start),
                 showArrow = true,
+                prominent = ready,
+                emphasizeTrailing = true,
                 onClick = { ensureReady(onContinue) }
             )
             SettingsRow(
@@ -555,6 +587,8 @@ private fun StartBlock(
                 subtitle = startSubtitle,
                 trailing = stringResource(R.string.start),
                 showArrow = true,
+                prominent = ready,
+                emphasizeTrailing = true,
                 onClick = { ensureReady { onPick(true) } }
             )
         }
@@ -584,6 +618,7 @@ private fun StartBlock(
                 }
                 SettingsRow(
                     title = stringResource(R.string.cancel),
+                    muted = true,
                     onClick = { onPick(false) }
                 )
             }
@@ -598,21 +633,26 @@ private fun StartBlock(
             typeCard()
         }
     }
+    }
 }
 
 @Composable
 private fun HelpBlock(compact: Boolean = false) {
+    SettingsGroup(SettingsOrder.HELP) {
     SectionLabel(compact = compact, text = stringResource(R.string.section_help))
     SettingsCard {
         SettingsRow(
             title = stringResource(R.string.help_title),
-            subtitle = stringResource(R.string.help_body)
+            subtitle = stringResource(R.string.help_body),
+            paragraph = true
         )
+    }
     }
 }
 
 @Composable
 private fun AboutBlock(compact: Boolean = false) {
+    SettingsGroup(SettingsOrder.ABOUT) {
     SectionLabel(compact = compact, text = stringResource(R.string.section_about))
     SettingsCard {
         SettingsRow(
@@ -621,8 +661,10 @@ private fun AboutBlock(compact: Boolean = false) {
                 R.string.about_body,
                 BuildConfig.VERSION_NAME,
                 BuildConfig.VERSION_CODE
-            )
+            ),
+            paragraph = true
         )
+    }
     }
 }
 

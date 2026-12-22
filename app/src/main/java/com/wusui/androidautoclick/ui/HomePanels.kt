@@ -38,6 +38,8 @@ import com.wusui.androidautoclick.service.OverlayService
 import com.wusui.androidautoclick.ui.components.ActionButton
 import com.wusui.androidautoclick.ui.components.SectionLabel
 import com.wusui.androidautoclick.ui.components.SettingsCard
+import com.wusui.androidautoclick.ui.components.SettingsGroup
+import com.wusui.androidautoclick.ui.components.SettingsOrder
 import com.wusui.androidautoclick.ui.components.SettingsRow
 
 @Composable
@@ -115,12 +117,13 @@ fun RadarSection() {
     val nodes by AppStore.nodes.collectAsState()
     val (sw, sh) = rememberLiveScreen()
     val ordered = nodes.sortedBy { it.order }
+    SettingsGroup(SettingsOrder.RADAR) {
     if (sw <= 1 || sh <= 1) {
         SectionLabel(stringResource(R.string.section_radar))
         SettingsCard {
             SettingsRow(title = stringResource(R.string.screen_reading))
         }
-        return
+        return@SettingsGroup
     }
     val screen = ScreenSize(sw, sh)
     val marks = OverlayGeometry.marksOutside(
@@ -267,11 +270,13 @@ fun RadarSection() {
             }
         }
     }
+    }
 }
 
 @Composable
 fun RhythmSection() {
     val context = LocalContext.current
+    SettingsGroup(SettingsOrder.RHYTHMS) {
     SectionLabel(stringResource(R.string.section_rhythms))
     Text(
         stringResource(R.string.rhythm_hint),
@@ -299,6 +304,7 @@ fun RhythmSection() {
             )
         }
     }
+    }
 }
 
 @Composable
@@ -307,6 +313,7 @@ fun SchemeSection() {
     val schemes by AppStore.schemes.collectAsState()
     val names = schemes.keys.sorted()
     val overlayRunning by OverlayService.runningFlow.collectAsState()
+    SettingsGroup(SettingsOrder.SCHEMES) {
     SectionLabel(stringResource(R.string.section_schemes_home))
     SettingsCard {
         if (names.isEmpty()) {
@@ -381,32 +388,40 @@ fun SchemeSection() {
             }
         }
     }
+    }
 }
 
 @Composable
 fun GuideSection() {
+    SettingsGroup(SettingsOrder.GUIDE) {
     SectionLabel(stringResource(R.string.section_guide))
     SettingsCard {
         SettingsRow(
             title = stringResource(R.string.guide_rotate_title),
-            subtitle = stringResource(R.string.guide_rotate_body)
+            subtitle = stringResource(R.string.guide_rotate_body),
+            paragraph = true
         )
         SettingsRow(
             title = stringResource(R.string.guide_find_title),
-            subtitle = stringResource(R.string.guide_find_body)
+            subtitle = stringResource(R.string.guide_find_body),
+            paragraph = true
         )
         SettingsRow(
             title = stringResource(R.string.guide_bar_title),
-            subtitle = stringResource(R.string.guide_bar_body)
+            subtitle = stringResource(R.string.guide_bar_body),
+            paragraph = true
         )
         SettingsRow(
             title = stringResource(R.string.guide_record_title),
-            subtitle = stringResource(R.string.guide_record_body)
+            subtitle = stringResource(R.string.guide_record_body),
+            paragraph = true
         )
         SettingsRow(
             title = stringResource(R.string.guide_root_title),
-            subtitle = stringResource(R.string.guide_root_body)
+            subtitle = stringResource(R.string.guide_root_body),
+            paragraph = true
         )
+    }
     }
 }
 

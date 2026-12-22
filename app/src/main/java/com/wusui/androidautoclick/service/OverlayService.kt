@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -59,6 +60,7 @@ import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.overlay.ScreenSize
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.ui.FlatIconView
+import com.wusui.androidautoclick.ui.OverlayChrome
 import com.wusui.androidautoclick.ui.layout.AdaptLayout
 import com.wusui.androidautoclick.ui.layout.CappedHorizontalScroll
 import com.wusui.androidautoclick.ui.layout.CappedVerticalScroll
@@ -685,6 +687,24 @@ class OverlayService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /** Light outer ring plus dark inner ring, so a filled disc reads on white and on black. */
+    private fun twoToneDisc(fill: Int): LayerDrawable {
+        val light = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(2), Color.WHITE)
+        }
+        val dark = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fill)
+            setStroke(dp(2), Color.parseColor("#1D1D1F"))
+        }
+        return LayerDrawable(arrayOf(light, dark)).apply {
+            val inset = dp(2)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
     // ── i18n ───────────────────────────────────────────────────
     private fun s(id: Int): String = LocaleHelper.str(this, id)
     private fun s(id: Int, vararg args: Any): String = LocaleHelper.str(this, id, *args)
@@ -872,15 +892,21 @@ class OverlayService : Service() {
                 this.kind = kind
                 ink = if (danger) Color.parseColor("#8A8A8E") else Color.parseColor("#1D1D1F")
             }
-            row.addView(barActionColumn(this, label, sizeIdx, icon, onClick))
+            val col = barActionColumn(this, label, sizeIdx, icon, onClick)
+            col.contentDescription = label
+            row.addView(col)
         }
 
         val type = AppStore.sessionType.value
-        iconBtn(
-            if (st.running) FlatIconView.Kind.STOP else FlatIconView.Kind.PLAY,
-            if (st.running) s(R.string.action_stop) else s(R.string.action_start)
-        ) {
-            ClickEngine.toggle(fromOverlay = true)
+        val primaryControl = OverlayChrome.primaryControl(st.running, st.recording)
+        val playKind = when (primaryControl.icon) {
+            OverlayChrome.PrimaryIcon.STOP -> FlatIconView.Kind.STOP
+            OverlayChrome.PrimaryIcon.RECORD -> FlatIconView.Kind.RECORD_ON
+            OverlayChrome.PrimaryIcon.PLAY -> FlatIconView.Kind.PLAY
+        }
+        iconBtn(playKind, s(primaryControl.labelRes)) {
+            if (st.recording && !st.running) ClickEngine.toggleRecording()
+            else ClickEngine.toggle(fromOverlay = true)
             toastEngineError()
             rebuildBar(animated = false)
         }
@@ -1280,47 +1306,82 @@ class OverlayService : Service() {
             }
         }
         clearMarkers()
-        AppStore.orderedNodes().forEach { addMarker(it) }
+        val nodes = AppStore.orderedNodes()
+        val slots = OverlayChrome.overlapSlots(
+            nodes.map { it.x to it.y },
+            dp(40).toFloat()
+        )
+        nodes.forEachIndexed { index, node -> addMarker(node, slots[index]) }
         refreshOffscreenDock()
     }
 
-    private fun addMarker(node: TouchNode) {
-        val size = dp(44)
+    private fun addMarker(node: TouchNode, overlapSlot: Int = 0) {
+        val base = dp(48)
+        val badgePx = dp(30)
+        val (shiftX, shiftY) = OverlayChrome.badgeShift(overlapSlot, dp(28))
+        val size = OverlayChrome.markerWindowPx(base, shiftX, shiftY, badgePx)
         val deleteMode = AppStore.deleteMode.value
         val locked = BarGesture.markerTouchLocked(ClickEngine.status.value.running)
+        val label = when (node.kind) {
+            NodeKind.DRAG_START -> "↑${node.order}"
+            NodeKind.DRAG_END -> "↓${node.order}"
+            else -> "${node.order}"
+        }
+        val discColor = if (deleteMode) Color.parseColor("#FFF1F0") else Color.parseColor("#F7F7F8")
 
         val wrap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (deleteMode) Color.parseColor("#33FF3B30") else Color.TRANSPARENT)
-                setStroke(dp(3), if (deleteMode) Color.parseColor("#FF3B30") else Color.WHITE)
-            }
             alpha = MARKER_ALPHA
-            addView(TextView(this@OverlayService).apply {
-                layoutParams = FrameLayout.LayoutParams(size - dp(6), size - dp(6)).apply {
+            contentDescription = label
+            if (overlapSlot <= 0) {
+                background = twoToneDisc(discColor)
+                addView(TextView(this@OverlayService).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    ).apply {
+                        val inset = dp(6)
+                        setMargins(inset, inset, inset, inset)
+                    }
                     gravity = Gravity.CENTER
-                }
-                gravity = Gravity.CENTER
-                text = when (node.kind) {
-                    NodeKind.DRAG_START -> "↑${node.order}"
-                    NodeKind.DRAG_END -> "↓${node.order}"
-                    else -> "${node.order}"
-                }
-                setTextColor(Color.parseColor("#FF3B30"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.DEFAULT_BOLD
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.TRANSPARENT)
-                    setStroke(dp(2), if (deleteMode) Color.parseColor("#FF3B30") else Color.BLACK)
-                }
-            })
+                    text = label
+                    setTextColor(Color.parseColor("#FF3B30"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, OverlayChrome.markerLabelSp(label.length))
+                    typeface = Typeface.DEFAULT_BOLD
+                    includeFontPadding = false
+                })
+            } else {
+                setBackgroundColor(Color.TRANSPARENT)
+                val dot = dp(10)
+                addView(View(this@OverlayService).apply {
+                    background = twoToneDisc(discColor)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    layoutParams = FrameLayout.LayoutParams(dot, dot).apply {
+                        leftMargin = (size - dot) / 2
+                        topMargin = (size - dot) / 2
+                    }
+                })
+                addView(TextView(this@OverlayService).apply {
+                    layoutParams = FrameLayout.LayoutParams(badgePx, badgePx).apply {
+                        leftMargin = size / 2 + shiftX - badgePx / 2
+                        topMargin = size / 2 + shiftY - badgePx / 2
+                    }
+                    gravity = Gravity.CENTER
+                    text = label
+                    setTextColor(Color.parseColor("#FF3B30"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, OverlayChrome.markerLabelSp(label.length))
+                    typeface = Typeface.DEFAULT_BOLD
+                    includeFontPadding = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    background = twoToneDisc(discColor)
+                })
+            }
         }
 
         val half = size / 2f
+        val (clickX, clickY) = OverlayChrome.storedClick(node.x, node.y)
         val params = baseLp(size, size).apply {
-            val (px, py) = OverlayGeometry.paramsFromScreen(node.x, node.y, half, layoutOffset)
+            val (px, py) = OverlayGeometry.paramsFromScreen(clickX, clickY, half, layoutOffset)
             x = px
             y = py
             if (locked) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
