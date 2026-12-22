@@ -69,7 +69,10 @@ data class Scheme(
     val name: String,
     val type: SessionType,
     val nodes: List<TouchNode>,
-    val params: GlobalParams = GlobalParams()
+    val params: GlobalParams = GlobalParams(),
+    /** Screen the coordinates were saved on. 0 = unknown (older schemes). */
+    val frameW: Int = 0,
+    val frameH: Int = 0
 )
 
 data class EngineStatus(

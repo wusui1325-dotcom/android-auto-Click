@@ -36,12 +36,12 @@ import androidx.compose.ui.unit.sp
 import com.wusui.androidautoclick.ui.AppColors
 
 @Composable
-fun SectionLabel(text: String) {
+fun SectionLabel(text: String, emphasize: Boolean = false) {
     Text(
         text = text,
-        color = AppColors.secondary(),
+        color = if (emphasize) AppColors.text() else AppColors.secondary(),
         fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = if (emphasize) FontWeight.Bold else FontWeight.SemiBold,
         letterSpacing = (-0.01).em,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
     )

@@ -21,7 +21,10 @@ object SchemeJson {
     data class LiveSession(
         val open: Boolean,
         val type: SessionType,
-        val nodes: List<TouchNode>
+        val nodes: List<TouchNode>,
+        val frameW: Int = 0,
+        val frameH: Int = 0,
+        val frameMixed: Boolean = false
     )
 
     fun isWellFormedList(raw: String): Boolean = try {
@@ -67,6 +70,12 @@ object SchemeJson {
         put("open", session.open)
         put("type", session.type.name)
         put("nodes", nodesToJson(session.nodes))
+        if (session.frameMixed) {
+            put("frameMixed", true)
+        } else if (session.frameW > 1 && session.frameH > 1) {
+            put("frameW", session.frameW)
+            put("frameH", session.frameH)
+        }
     }.toString()
 
     fun decodeLive(raw: String?): LiveSession? {
@@ -81,7 +90,10 @@ object SchemeJson {
             LiveSession(
                 open = o.optBoolean("open", false),
                 type = type,
-                nodes = parseNodes(o.optJSONArray("nodes"))
+                nodes = parseNodes(o.optJSONArray("nodes")),
+                frameW = o.optInt("frameW", 0),
+                frameH = o.optInt("frameH", 0),
+                frameMixed = o.optBoolean("frameMixed", false)
             )
         } catch (_: Exception) {
             null
@@ -96,6 +108,10 @@ object SchemeJson {
         put("jitter", s.params.jitter)
         put("tapDur", s.params.tapDurationMs)
         put("swipeDur", s.params.swipeDurationMs)
+        if (s.frameW > 1 && s.frameH > 1) {
+            put("frameW", s.frameW)
+            put("frameH", s.frameH)
+        }
         put("nodes", nodesToJson(s.nodes))
     }
 
@@ -131,7 +147,11 @@ object SchemeJson {
             tapDurationMs = o.optLong("tapDur", 16),
             swipeDurationMs = o.optLong("swipeDur", 280)
         ).sanitized()
-        return Scheme(name, type, parseNodes(o.optJSONArray("nodes")), params)
+        return Scheme(
+            name, type, parseNodes(o.optJSONArray("nodes")), params,
+            frameW = o.optInt("frameW", 0),
+            frameH = o.optInt("frameH", 0)
+        )
     }
 
     private fun parseNodes(arr: JSONArray?): List<TouchNode> {

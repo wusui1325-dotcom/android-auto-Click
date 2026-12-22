@@ -14,8 +14,8 @@ android {
         applicationId = "com.wusui.androidautoclick"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "3.0.13"
+        versionCode = 45
+        versionName = "3.0.14"
     }
 
     signingConfigs {

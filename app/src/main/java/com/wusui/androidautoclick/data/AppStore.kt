@@ -5,13 +5,17 @@ import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
 import com.wusui.androidautoclick.engine.ClickBackend
+import com.wusui.androidautoclick.engine.ClickPresets
 import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.PlaybackPlan
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
+import com.wusui.androidautoclick.overlay.OverlayGeometry
+import com.wusui.androidautoclick.overlay.PointFrame
 import com.wusui.androidautoclick.overlay.ScreenMetrics
+import com.wusui.androidautoclick.overlay.ScreenSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +65,13 @@ object AppStore {
     private val _clickBackend = MutableStateFlow(ClickBackend.ACCESSIBILITY)
     val clickBackend: StateFlow<ClickBackend> = _clickBackend.asStateFlow()
 
+    /** Screen the live points were written on. MIXED disables a whole-set scale. */
+    private val _pointFrame = MutableStateFlow(PointFrame.UNKNOWN)
+    val pointFrame: StateFlow<PointFrame> = _pointFrame.asStateFlow()
+
+    private val _orientationHintDismissed = MutableStateFlow(false)
+    val orientationHintDismissed: StateFlow<Boolean> = _orientationHintDismissed.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -72,6 +83,20 @@ object AppStore {
         val savedLang = prefs?.getString("appLanguage", null)
         _language.value = com.wusui.androidautoclick.i18n.AppLang.fromTag(savedLang).tag
         _clickBackend.value = parseBackend(prefs?.getString("clickBackend", null))
+        _orientationHintDismissed.value = prefs?.getBoolean("orientationHintDismissed", false) ?: false
+    }
+
+    fun dismissOrientationHint() {
+        _orientationHintDismissed.value = true
+        prefs?.edit()?.putBoolean("orientationHintDismissed", true)?.apply()
+    }
+
+    fun applyPreset(preset: ClickPresets.Preset) {
+        updateParams { ClickPresets.applyParams(it, preset) }
+        if (_nodes.value.isNotEmpty()) {
+            _nodes.update { list -> list.map { ClickPresets.applyNode(it, preset) } }
+            persistLiveSession()
+        }
     }
 
     fun setClickBackend(backend: ClickBackend) {
@@ -109,16 +134,17 @@ object AppStore {
         _type.value = type
         _deleteMode.value = false
         _sessionOpen.value = true
+        val (sw, sh) = currentScreen(metricsContext)
+        val cx = if (sw > 1) sw / 2f else 540f
+        val cy = if (sh > 1) sh / 2f else 960f
         when (type) {
             SessionType.SINGLE -> {
-                val (cx, cy) = defaultCenter(metricsContext)
                 val tap = _params.value.tapDurationMs.coerceAtLeast(1)
                 _nodes.value = listOf(
                     TouchNode(order = 1, x = cx, y = cy, intervalToNextMs = 200, clickCount = 1, tapDurationMs = tap)
                 )
             }
             SessionType.MULTI -> {
-                val (cx, cy) = defaultCenter(metricsContext)
                 val tap = _params.value.tapDurationMs.coerceAtLeast(1)
                 _nodes.value = listOf(
                     TouchNode(order = 1, x = cx, y = cy, intervalToNextMs = 200, clickCount = 1, tapDurationMs = tap)
@@ -128,6 +154,7 @@ object AppStore {
                 _nodes.value = emptyList()
             }
         }
+        _pointFrame.value = if (sw > 1 && sh > 1) PointFrame(sw, sh) else PointFrame.UNKNOWN
         persistLiveSession(durable = true)
     }
 
@@ -135,6 +162,7 @@ object AppStore {
         _sessionOpen.value = false
         _deleteMode.value = false
         _nodes.value = emptyList()
+        _pointFrame.value = PointFrame.UNKNOWN
         persistLiveSession(durable = true)
     }
 
@@ -159,6 +187,7 @@ object AppStore {
         )
         _nodes.update { it + node }
         renumber()
+        notePointWrittenOn()
         persistLiveSession()
         return node
     }
@@ -177,6 +206,7 @@ object AppStore {
         )
         _nodes.update { it + start + end }
         renumber()
+        notePointWrittenOn()
         persistLiveSession()
     }
 
@@ -187,6 +217,8 @@ object AppStore {
 
     fun moveNode(id: String, x: Float, y: Float) {
         updateNode(id) { it.copy(x = x, y = y) }
+        notePointWrittenOn()
+        persistLiveSession()
     }
 
     fun removeNodeOrGroup(id: String) {
@@ -240,7 +272,66 @@ object AppStore {
             base + TouchNode(order = next, x = x, y = y, tapDurationMs = tap)
         }
         renumber()
+        notePointWrittenOn()
         persistLiveSession()
+    }
+
+    /**
+     * Scale every point from the screen they were written on into [screenW]×[screenH].
+     * Refuses when that would move points the user already dragged after a rotation.
+     */
+    fun reflowPointsTo(screenW: Int, screenH: Int): Boolean {
+        if (screenW <= 1 || screenH <= 1) return false
+        val nodes = _nodes.value
+        if (nodes.isEmpty()) return false
+        val source = reflowSource(screenW, screenH) ?: return false
+        _nodes.value = nodes.map { n ->
+            val (x, y) = OverlayGeometry.reflowPoint(n.x, n.y, source.first, source.second, screenW, screenH)
+            n.copy(x = x, y = y)
+        }
+        _pointFrame.value = PointFrame(screenW, screenH)
+        persistLiveSession()
+        return true
+    }
+
+    fun reflowSource(screenW: Int, screenH: Int): Pair<Int, Int>? {
+        val frame = _pointFrame.value
+        return OverlayGeometry.frameForReflow(
+            frame.width,
+            frame.height,
+            _nodes.value.map { it.x to it.y },
+            screenW,
+            screenH
+        )
+    }
+
+    /** Move one point to the nearest pixel still inside the current screen. */
+    fun pullNodeOnto(id: String, screenW: Int, screenH: Int, margin: Int = 28): Boolean {
+        if (screenW <= 1 || screenH <= 1) return false
+        val node = _nodes.value.find { it.id == id } ?: return false
+        val (x, y) = OverlayGeometry.pullIntoScreen(node.x, node.y, ScreenSize(screenW, screenH), margin)
+        if (x == node.x && y == node.y) return false
+        updateNode(id) { it.copy(x = x, y = y) }
+        notePointWrittenOn(screenW, screenH)
+        persistLiveSession()
+        return true
+    }
+
+    /** Pull every out-of-range point onto the nearest in-screen edge. Returns how many moved. */
+    fun pullAllOnto(screenW: Int, screenH: Int, margin: Int = 28): Int {
+        if (screenW <= 1 || screenH <= 1) return 0
+        val screen = ScreenSize(screenW, screenH)
+        val current = _nodes.value
+        val updated = current.map { n ->
+            val (x, y) = OverlayGeometry.pullIntoScreen(n.x, n.y, screen, margin)
+            if (x != n.x || y != n.y) n.copy(x = x, y = y) else n
+        }
+        val moved = updated.indices.count { updated[it].x != current[it].x || updated[it].y != current[it].y }
+        if (moved == 0) return 0
+        _nodes.value = updated
+        notePointWrittenOn(screenW, screenH)
+        persistLiveSession()
+        return moved
     }
 
     private fun renumber() {
@@ -258,11 +349,14 @@ object AppStore {
     fun saveScheme(name: String): SaveSchemeResult {
         if (name.isBlank()) return SaveSchemeResult.REJECTED
         if (_nodes.value.isEmpty() && _type.value != SessionType.RECORD) return SaveSchemeResult.REJECTED
+        val frame = _pointFrame.value
         val scheme = Scheme(
             name = name.trim(),
             type = _type.value,
             nodes = _nodes.value.map { it.copy() },
-            params = _params.value
+            params = _params.value,
+            frameW = if (frame.known) frame.width else 0,
+            frameH = if (frame.known) frame.height else 0
         )
         val previous = _schemes.value
         _schemes.value = previous + (scheme.name to scheme)
@@ -280,6 +374,11 @@ object AppStore {
         _params.value = s.params
         _sessionOpen.value = true
         _deleteMode.value = false
+        _pointFrame.value = if (s.frameW > 1 && s.frameH > 1) {
+            PointFrame(s.frameW, s.frameH)
+        } else {
+            PointFrame.UNKNOWN
+        }
         persistParams()
         persistLiveSession(durable = true)
         return true
@@ -292,16 +391,42 @@ object AppStore {
         if (!persistSchemes()) _schemes.value = previous
     }
 
-    fun snapshotScheme(name: String = "目前"): Scheme =
-        Scheme(name, _type.value, _nodes.value, _params.value)
+    fun snapshotScheme(name: String = "目前"): Scheme {
+        val frame = _pointFrame.value
+        return Scheme(
+            name,
+            _type.value,
+            _nodes.value,
+            _params.value,
+            frameW = if (frame.known) frame.width else 0,
+            frameH = if (frame.known) frame.height else 0
+        )
+    }
 
-    private fun defaultCenter(metricsContext: Context? = null): Pair<Float, Float> {
-        val ctx = metricsContext ?: appContext ?: return 540f to 960f
+    private fun currentScreen(metricsContext: Context? = null): Pair<Int, Int> {
+        val ctx = metricsContext ?: appContext ?: return 0 to 0
         return try {
-            val (w, h) = ScreenMetrics.realSize(ctx)
-            w / 2f to h / 2f
+            ScreenMetrics.realSize(ctx)
         } catch (_: Exception) {
-            540f to 960f
+            0 to 0
+        }
+    }
+
+    /**
+     * A point was just written in the current screen's pixel space.
+     * If older points still belong to another orientation, mark the set mixed
+     * so a later scale does not drag the hand-placed point away.
+     */
+    private fun notePointWrittenOn(screenW: Int = 0, screenH: Int = 0) {
+        val (sw, sh) = if (screenW > 1 && screenH > 1) screenW to screenH else currentScreen()
+        if (sw <= 1 || sh <= 1) return
+        val frame = _pointFrame.value
+        when {
+            frame.mixed -> Unit
+            !frame.known -> _pointFrame.value = PointFrame(sw, sh)
+            OverlayGeometry.sameScreen(frame.width, frame.height, sw, sh) ->
+                _pointFrame.value = PointFrame(sw, sh)
+            else -> _pointFrame.value = PointFrame.MIXED
         }
     }
 
@@ -362,6 +487,11 @@ object AppStore {
         _type.value = session.type
         _nodes.value = session.nodes
         _sessionOpen.value = true
+        _pointFrame.value = when {
+            session.frameMixed -> PointFrame.MIXED
+            session.frameW > 1 && session.frameH > 1 -> PointFrame(session.frameW, session.frameH)
+            else -> PointFrame.UNKNOWN
+        }
     }
 
     /**
@@ -372,11 +502,15 @@ object AppStore {
      */
     @SuppressLint("ApplySharedPref")
     private fun persistLiveSession(durable: Boolean = false) {
+        val frame = _pointFrame.value
         val text = SchemeJson.encodeLive(
             SchemeJson.LiveSession(
                 open = _sessionOpen.value,
                 type = _type.value,
-                nodes = _nodes.value
+                nodes = _nodes.value,
+                frameW = if (frame.known) frame.width else 0,
+                frameH = if (frame.known) frame.height else 0,
+                frameMixed = frame.mixed
             )
         )
         val dir = storeDir()
