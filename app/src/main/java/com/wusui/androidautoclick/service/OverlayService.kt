@@ -409,13 +409,13 @@ class OverlayService : Service() {
     private fun rebuildBarIfNeeded() {
         val st = ClickEngine.status.value
         val key =
-            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
+            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.paused}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
         if (key == lastBarKey) return
         // Animate only structure changes (expand / orientation / size), not play/record glyph flips
         val old = lastBarKey.split("|")
         val neu = key.split("|")
-        val structural = old.size >= 7 && neu.size >= 7 &&
-            (old[0] != neu[0] || old[5] != neu[5] || old[6] != neu[6])
+        val structural = old.size >= 8 && neu.size >= 8 &&
+            (old[0] != neu[0] || old[6] != neu[6] || old[7] != neu[7])
         rebuildBar(animated = structural && lastBarKey.isNotEmpty())
     }
 
@@ -463,7 +463,7 @@ class OverlayService : Service() {
         val vertical = AppStore.barVertical.value
         val sizeIdx = AppStore.barSize.value
         lastBarKey =
-            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|$vertical|$sizeIdx"
+            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.paused}|${st.recording}|${AppStore.deleteMode.value}|$vertical|$sizeIdx"
 
         val oldHost = barView
         if (animated && oldHost != null) {
@@ -544,6 +544,17 @@ class OverlayService : Service() {
             ClickEngine.toggle(fromOverlay = true)
             toastEngineError()
             rebuildBar(animated = false)
+        }
+
+        if (st.running) {
+            iconBtn(
+                if (st.paused) FlatIconView.Kind.PLAY else FlatIconView.Kind.PAUSE,
+                if (st.paused) s(R.string.action_resume) else s(R.string.action_pause)
+            ) {
+                ClickEngine.togglePause()
+                toastEngineError()
+                rebuildBar(animated = false)
+            }
         }
 
         if (expanded) {

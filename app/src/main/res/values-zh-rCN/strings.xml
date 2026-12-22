@@ -58,6 +58,8 @@
 
     <string name="action_start">开始</string>
     <string name="action_stop">停止</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_resume">继续</string>
     <string name="action_add_point">加点</string>
     <string name="action_drag">拖拽</string>
     <string name="action_delete">删除</string>
@@ -111,6 +113,7 @@
     <string name="notif_running_title">AutoClick 执行中</string>
     <string name="notif_executed">已执行 %1$d</string>
     <string name="status_running">执行中</string>
+    <string name="status_paused">已暂停</string>
     <string name="status_stopped">已停止</string>
     <string name="err_stop_recording">请先停止录制</string>
     <string name="err_need_a11y">请先开启无障碍服务</string>

@@ -58,6 +58,8 @@
 
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
     <string name="action_add_point">Add</string>
     <string name="action_drag">Drag</string>
     <string name="action_delete">Delete</string>
@@ -111,6 +113,7 @@
     <string name="notif_running_title">AutoClick running</string>
     <string name="notif_executed">Done %1$d</string>
     <string name="status_running">Running</string>
+    <string name="status_paused">Paused</string>
     <string name="status_stopped">Stopped</string>
     <string name="err_stop_recording">Stop recording first</string>
     <string name="err_need_a11y">Enable Accessibility first</string>

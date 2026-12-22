@@ -17,7 +17,7 @@ class FlatIconView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     enum class Kind {
-        PLAY, STOP, PLUS, DRAG, DELETE, RECORD, RECORD_ON,
+        PLAY, STOP, PAUSE, PLUS, DRAG, DELETE, RECORD, RECORD_ON,
         COLLAPSE, EXPAND, SAVE, SCHEME, PARAMS, CLOSE
     }
 
@@ -70,6 +70,13 @@ class FlatIconView @JvmOverloads constructor(
                 // ■ square
                 val m = (r - l) * 0.18f
                 canvas.drawRect(l + m, t + m, r - m, b - m, fill)
+            }
+            Kind.PAUSE -> {
+                // ❚❚ two bars
+                val barW = (r - l) * 0.18f
+                val gap = (r - l) * 0.16f
+                canvas.drawRect(cx - gap - barW, t, cx - gap, b, fill)
+                canvas.drawRect(cx + gap, t, cx + gap + barW, b, fill)
             }
             Kind.PLUS -> {
                 canvas.drawLine(cx, t + stroke, cx, b - stroke, paint)

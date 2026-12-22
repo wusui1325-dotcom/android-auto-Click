@@ -46,6 +46,11 @@ object ClickEngine {
     private var startElapsed = 0L
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
+    private val pauseGate = RunPauseController()
+    /** Gesture dispatched and not yet completed. Pause lets it finish. */
+    private var injectInFlight = false
+    /** Continuation to run on resume after a callback or tick was held. */
+    private var pausedContinuation: (() -> Unit)? = null
 
     private data class PlayItem(
         val node: TouchNode,
@@ -84,10 +89,13 @@ object ClickEngine {
         cycleIndex = 0
         playIndex = 0
         consecutiveFails = 0
+        injectInFlight = false
+        pausedContinuation = null
+        pauseGate.beginRun()
         startElapsed = SystemClock.elapsedRealtime()
         dispatcher.reset()
         RootClickBackend.resetQueue()
-        _status.value = EngineStatus(running = true, message = msg(R.string.status_running), lastError = "")
+        _status.value = EngineStatus(running = true, paused = false, message = msg(R.string.status_running), lastError = "")
         AppStore.appContext?.let { ClickNotification.showRunning(it, msg(R.string.status_running)) }
         val arm = if (fromOverlay) 160L else 0L
         if (root && !RootClickBackend.isReady()) {
@@ -132,8 +140,15 @@ object ClickEngine {
         RootClickBackend.resetQueue()
         main.removeCallbacksAndMessages(null)
         consecutiveFails = 0
+        injectInFlight = false
+        pausedContinuation = null
+        pauseGate.stop()
         _status.update {
-            it.copy(running = false, message = if (was) msg(R.string.status_stopped) else it.message)
+            it.copy(
+                running = false,
+                paused = false,
+                message = if (was) msg(R.string.status_stopped) else it.message
+            )
         }
         AppStore.appContext?.let { ClickNotification.cancel(it) }
     }
@@ -142,6 +157,42 @@ object ClickEngine {
         if (_status.value.running) {
             stop(); false
         } else start(fromOverlay)
+
+    /**
+     * Hold the run: no further point is injected. An in-flight click may
+     * finish; [playIndex] stays on the next point that has not been injected.
+     */
+    fun pause() {
+        if (!_status.value.running || _status.value.paused) return
+        if (!pauseGate.pause()) return
+        _status.update { it.copy(paused = true, message = msg(R.string.status_paused)) }
+    }
+
+    /** Continue from the point that has not been injected yet. */
+    fun resume() {
+        if (!_status.value.running || !_status.value.paused) return
+        if (!pauseGate.resume()) return
+        _status.update { it.copy(paused = false, message = msg(R.string.status_running)) }
+        val gen = generation
+        if (injectInFlight) return
+        val cont = pausedContinuation
+        pausedContinuation = null
+        main.post {
+            if (gen != generation || !_status.value.running || _status.value.paused) return@post
+            if (cont != null) cont() else tick(gen)
+        }
+    }
+
+    fun togglePause() {
+        if (!_status.value.running) return
+        if (_status.value.paused) resume() else pause()
+    }
+
+    private fun holdIfPaused(continuation: () -> Unit): Boolean {
+        if (!_status.value.paused) return false
+        pausedContinuation = continuation
+        return true
+    }
 
     fun clearError() {
         _status.update { it.copy(lastError = "") }
@@ -206,6 +257,7 @@ object ClickEngine {
 
     private fun tick(gen: Int) {
         if (gen != generation || !_status.value.running) return
+        if (holdIfPaused { tick(gen) }) return
         val root = useRootBackend()
         if (root) {
             if (!RootClickBackend.isReady()) {
@@ -231,9 +283,11 @@ object ClickEngine {
                 stop(); return
             }
             playIndex = 0
+            pauseGate.wrapToNextCycle()
         }
         val item = items[playIndex]
         playIndex++
+        pauseGate.onPointInjected()
         // After last play item, next-cycle wait = last ordered touch node's intervalToNextMs
         val wrapping = playIndex >= items.size
         val isFinalAction = wrapping && params.cycleCount > 0 && (cycleIndex + 1) >= params.cycleCount
@@ -254,14 +308,24 @@ object ClickEngine {
             item.node.kind == NodeKind.DRAG_START && item.end != null -> {
                 val (x1, y1) = jitter(item.node.x, item.node.y, params)
                 val (x2, y2) = jitter(item.end.x, item.end.y, params)
+                injectInFlight = true
                 injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
+                    injectInFlight = false
                     if (gen != generation) return@injectSwipe
                     if (!applyOutcome(outcome, bump = true)) return@injectSwipe
+                    if (holdIfPaused {
+                            if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                        }
+                    ) return@injectSwipe
                     if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
                 }
             }
             item.node.kind == NodeKind.DRAG_START -> {
                 // Unpaired start (missing END): skip, do not play it as a tap.
+                if (holdIfPaused {
+                        if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                    }
+                ) return
                 if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
             }
             else -> {
@@ -279,16 +343,22 @@ object ClickEngine {
         stopWhenDone: Boolean
     ) {
         if (gen != generation || !_status.value.running) return
+        if (holdIfPaused { runClicks(gen, node, params, done, gapAfter, stopWhenDone) }) return
         if (done >= node.clickCount.coerceAtLeast(1)) {
             if (stopWhenDone) stop() else scheduleAfter(gen, gapAfter)
             return
         }
         val (x, y) = jitter(node.x, node.y, params)
+        injectInFlight = true
         injectClick(x, y, node.tapDurationMs.coerceAtLeast(1L)) { outcome ->
+            injectInFlight = false
             if (gen != generation) return@injectClick
             if (!applyOutcome(outcome, bump = true)) return@injectClick
             // No extra delay: injectors are strictly serial.
             // Next tap / interval waits only for completion + gapAfter.
+            if (holdIfPaused { runClicks(gen, node, params, done + 1, gapAfter, stopWhenDone) }) {
+                return@injectClick
+            }
             runClicks(gen, node, params, done + 1, gapAfter, stopWhenDone)
         }
     }
@@ -332,6 +402,7 @@ object ClickEngine {
 
     private fun scheduleAfter(gen: Int, gap: Long) {
         if (gen != generation || !_status.value.running) return
+        if (holdIfPaused { scheduleAfter(gen, gap) }) return
         val wait = gap.coerceAtLeast(0)
         // Always post onto the main Looper (never recurse synchronously into tick)
         // so 0ms gaps cannot stack-overflow or starve touch events for the Stop button.
