@@ -539,6 +539,7 @@ class OverlayService : Service() {
             primary: Boolean = false,
             danger: Boolean = false,
             highlighted: Boolean = false,
+            badge: OverlayChrome.PrimaryBadge = OverlayChrome.PrimaryBadge.CIRCLE,
             onClick: () -> Unit
         ): LinearLayout {
             val rest = if (highlighted) Color.parseColor("#33FF3B30") else Color.TRANSPARENT
@@ -561,23 +562,38 @@ class OverlayService : Service() {
                     gravity = Gravity.CENTER_HORIZONTAL
                 }
             }
+            val ring = primary && badge == OverlayChrome.PrimaryBadge.RING
             val icon = FlatIconView(this).apply {
                 this.kind = kind
                 ink = when {
+                    ring -> Color.parseColor("#1D1D1F")
                     primary -> Color.WHITE
                     danger -> Color.parseColor("#FF3B30")
                     else -> Color.parseColor("#1D1D1F")
                 }
             }
             if (primary) {
-                val badge = FrameLayout(this).apply {
+                val badgeView = FrameLayout(this).apply {
                     background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(Color.parseColor("#1D1D1F"))
+                        when (badge) {
+                            OverlayChrome.PrimaryBadge.SQUARE -> {
+                                cornerRadius = dp(8).toFloat()
+                                setColor(Color.parseColor("#1D1D1F"))
+                            }
+                            OverlayChrome.PrimaryBadge.RING -> {
+                                shape = GradientDrawable.OVAL
+                                setColor(Color.TRANSPARENT)
+                                setStroke(dp(2), Color.parseColor("#1D1D1F"))
+                            }
+                            OverlayChrome.PrimaryBadge.CIRCLE -> {
+                                shape = GradientDrawable.OVAL
+                                setColor(Color.parseColor("#1D1D1F"))
+                            }
+                        }
                     }
                 }
-                badge.addView(icon, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
-                slotBox.addView(badge, FrameLayout.LayoutParams(slot, slot, Gravity.CENTER))
+                badgeView.addView(icon, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
+                slotBox.addView(badgeView, FrameLayout.LayoutParams(slot, slot, Gravity.CENTER))
             } else {
                 slotBox.addView(icon, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
             }
@@ -655,12 +671,25 @@ class OverlayService : Service() {
         }
 
         val type = AppStore.sessionType.value
+        val primaryControl = OverlayChrome.primaryControl(st.running, st.recording)
+        val playKind = when (primaryControl.icon) {
+            OverlayChrome.PrimaryIcon.STOP -> FlatIconView.Kind.STOP
+            OverlayChrome.PrimaryIcon.RECORD -> FlatIconView.Kind.RECORD_ON
+            OverlayChrome.PrimaryIcon.PLAY -> FlatIconView.Kind.PLAY
+        }
+        val playLabel = when (primaryControl.icon) {
+            OverlayChrome.PrimaryIcon.STOP -> s(R.string.action_stop)
+            OverlayChrome.PrimaryIcon.RECORD -> s(R.string.action_record_stop)
+            OverlayChrome.PrimaryIcon.PLAY -> s(R.string.action_start)
+        }
         val play = iconBtn(
-            if (st.running) FlatIconView.Kind.STOP else FlatIconView.Kind.PLAY,
-            if (st.running) s(R.string.action_stop) else s(R.string.action_start),
-            primary = true
+            playKind,
+            playLabel,
+            primary = true,
+            badge = primaryControl.badge
         ) {
-            ClickEngine.toggle(fromOverlay = true)
+            if (st.recording && !st.running) ClickEngine.toggleRecording()
+            else ClickEngine.toggle(fromOverlay = true)
             toastEngineError()
             rebuildBar(animated = false)
         }
@@ -1128,11 +1157,19 @@ class OverlayService : Service() {
             }
         }
         clearMarkers()
-        AppStore.orderedNodes().forEach { addMarker(it) }
+        val nodes = AppStore.orderedNodes()
+        val slots = OverlayChrome.overlapSlots(
+            nodes.map { it.x to it.y },
+            dp(40).toFloat()
+        )
+        nodes.forEachIndexed { index, node -> addMarker(node, slots[index]) }
     }
 
-    private fun addMarker(node: TouchNode) {
-        val size = dp(48)
+    private fun addMarker(node: TouchNode, overlapSlot: Int = 0) {
+        val base = dp(48)
+        val badgePx = dp(30)
+        val (shiftX, shiftY) = OverlayChrome.badgeShift(overlapSlot, dp(28))
+        val size = OverlayChrome.markerWindowPx(base, shiftX, shiftY, badgePx)
         val deleteMode = AppStore.deleteMode.value
         val locked = ClickEngine.status.value.running && !deleteMode
         val label = when (node.kind) {
@@ -1141,29 +1178,66 @@ class OverlayService : Service() {
             else -> "${node.order}"
         }
 
+        val discColor = if (deleteMode) Color.parseColor("#FFF1F0") else Color.parseColor("#F7F7F8")
+        val discStroke = if (deleteMode) Color.parseColor("#FF3B30") else Color.parseColor("#1D1D1F")
         val wrap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (deleteMode) Color.parseColor("#FFF1F0") else Color.parseColor("#F7F7F8"))
-                setStroke(dp(2), if (deleteMode) Color.parseColor("#FF3B30") else Color.parseColor("#1D1D1F"))
-            }
             alpha = MARKER_ALPHA
-            addView(TextView(this@OverlayService).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                ).apply {
-                    val inset = dp(6)
-                    setMargins(inset, inset, inset, inset)
+            if (overlapSlot <= 0) {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(discColor)
+                    setStroke(dp(2), discStroke)
                 }
-                gravity = Gravity.CENTER
-                text = label
-                setTextColor(Color.parseColor("#FF3B30"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, OverlayChrome.markerLabelSp(label.length))
-                typeface = Typeface.DEFAULT_BOLD
-                includeFontPadding = false
-            })
+                addView(TextView(this@OverlayService).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    ).apply {
+                        val inset = dp(6)
+                        setMargins(inset, inset, inset, inset)
+                    }
+                    gravity = Gravity.CENTER
+                    text = label
+                    setTextColor(Color.parseColor("#FF3B30"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, OverlayChrome.markerLabelSp(label.length))
+                    typeface = Typeface.DEFAULT_BOLD
+                    includeFontPadding = false
+                })
+            } else {
+                setBackgroundColor(Color.TRANSPARENT)
+                val dot = dp(10)
+                addView(View(this@OverlayService).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(discColor)
+                        setStroke(dp(2), discStroke)
+                    }
+                    layoutParams = FrameLayout.LayoutParams(dot, dot).apply {
+                        leftMargin = (size - dot) / 2
+                        topMargin = (size - dot) / 2
+                    }
+                })
+                val badgeLeft = size / 2 + shiftX - badgePx / 2
+                val badgeTop = size / 2 + shiftY - badgePx / 2
+                addView(TextView(this@OverlayService).apply {
+                    layoutParams = FrameLayout.LayoutParams(badgePx, badgePx).apply {
+                        leftMargin = badgeLeft
+                        topMargin = badgeTop
+                    }
+                    gravity = Gravity.CENTER
+                    text = label
+                    setTextColor(Color.parseColor("#FF3B30"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, OverlayChrome.markerLabelSp(label.length))
+                    typeface = Typeface.DEFAULT_BOLD
+                    includeFontPadding = false
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(discColor)
+                        setStroke(dp(2), discStroke)
+                    }
+                })
+            }
         }
 
         val half = size / 2f
@@ -1525,7 +1599,8 @@ class OverlayService : Service() {
     private fun showPanel(
         title: String,
         body: LinearLayout.() -> Unit,
-        footer: (LinearLayout.() -> Unit)? = null
+        footer: (LinearLayout.() -> Unit)? = null,
+        clearOf: IntArray? = null
     ) {
         dismissPopup()
         val (sw, sh) = screenSize()
@@ -1553,16 +1628,65 @@ class OverlayService : Service() {
             addView(panelButton(s(R.string.action_close), PanelAction.Quiet) { dismissPopup() })
         }
 
-        val wSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        var panelW = width
+        var panelX = x
         val hUnspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        header.measure(wSpec, hUnspec)
-        footerCol.measure(wSpec, hUnspec)
-        val chrome = header.measuredHeight + footerCol.measuredHeight + dp(1) * 2
-        val bodyMax = OverlayChrome.bodyViewport(layout.maxHeight, chrome, dp(48))
-        bodyCol.measure(wSpec, hUnspec)
-        val desiredH = bodyCol.measuredHeight
-        val bodyH = desiredH.coerceAtMost(bodyMax).coerceAtLeast(1)
-        val bodyView: View = if (desiredH > bodyMax) {
+        fun measureChrome(atWidth: Int): Int {
+            val spec = View.MeasureSpec.makeMeasureSpec(atWidth, View.MeasureSpec.EXACTLY)
+            header.measure(spec, hUnspec)
+            footerCol.measure(spec, hUnspec)
+            return header.measuredHeight + footerCol.measuredHeight + dp(1) * 2
+        }
+        fun measureBody(atWidth: Int) {
+            bodyCol.measure(
+                View.MeasureSpec.makeMeasureSpec(atWidth, View.MeasureSpec.EXACTLY),
+                hUnspec
+            )
+        }
+        var chrome = measureChrome(panelW)
+        measureBody(panelW)
+        var desiredBody = bodyCol.measuredHeight
+        val bodyMax: Int
+        val windowHeight: Int
+        val y: Int
+        if (clearOf != null && clearOf.size >= 4) {
+            val placed = OverlayChrome.placeClearOf(
+                screenW = sw,
+                screenH = sh,
+                preferredW = panelW,
+                desiredH = chrome + desiredBody,
+                avoidL = clearOf[0],
+                avoidT = clearOf[1],
+                avoidR = clearOf[2],
+                avoidB = clearOf[3],
+                margin = dp(8)
+            )
+            if (placed.width != panelW) {
+                panelW = placed.width
+                chrome = measureChrome(panelW)
+                measureBody(panelW)
+                desiredBody = bodyCol.measuredHeight
+            }
+            val capped = (chrome + desiredBody).coerceAtMost(placed.height).coerceAtLeast(1)
+            windowHeight = capped
+            bodyMax = (windowHeight - chrome).coerceAtLeast(1)
+            panelX = placed.x
+            y = if (placed.pinTop) placed.y else (placed.y + placed.height - windowHeight).coerceAtLeast(0)
+        } else {
+            val limit = layout.maxHeight.coerceAtMost((sh - dp(16)).coerceAtLeast(1))
+            val viewport = OverlayChrome.bodyViewport(layout.maxHeight, chrome, dp(48))
+            val fitted = desiredBody.coerceAtMost(viewport).coerceAtLeast(1)
+            windowHeight = (chrome + fitted).coerceAtMost(limit).coerceAtLeast(1)
+            bodyMax = (windowHeight - chrome).coerceAtLeast(1)
+            val maxY = (sh - windowHeight).coerceAtLeast(0)
+            y = if (windowHeight < sh / 2) {
+                ((sh - windowHeight) / 2).coerceIn(0, maxY)
+            } else {
+                layout.y.coerceIn(0, maxY)
+            }
+        }
+        val bodyH = desiredBody.coerceAtMost(bodyMax).coerceAtLeast(1)
+        val bodyView: View = if (desiredBody > bodyMax) {
             ScrollView(this).apply {
                 isVerticalScrollBarEnabled = true
                 isVerticalFadingEdgeEnabled = true
@@ -1602,14 +1726,6 @@ class OverlayService : Service() {
                 )
             )
         }
-        val limit = layout.maxHeight.coerceAtMost((sh - dp(16)).coerceAtLeast(1))
-        val windowHeight = (chrome + bodyH).coerceAtMost(limit).coerceAtLeast(1)
-        val maxY = (sh - windowHeight).coerceAtLeast(0)
-        val y = if (windowHeight < sh / 2) {
-            ((sh - windowHeight) / 2).coerceIn(0, maxY)
-        } else {
-            layout.y.coerceIn(0, maxY)
-        }
         val host = PopupHost(this) { dismissPopup() }.apply {
             addView(
                 card,
@@ -1619,8 +1735,8 @@ class OverlayService : Service() {
                 )
             )
         }
-        val lp = baseLp(width, windowHeight, focusable = true, watchOutside = true).apply {
-            this.x = x.coerceAtLeast(0)
+        val lp = baseLp(panelW, windowHeight, focusable = true, watchOutside = true).apply {
+            this.x = panelX.coerceAtLeast(0)
             this.y = y
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
         }
@@ -1726,8 +1842,19 @@ class OverlayService : Service() {
                     dismissPopup()
                     toast(s(R.string.toast_params_applied, tap))
                 })
-            }
+            },
+            clearOf = runningBarRect()
         )
+    }
+
+    /** LayoutParams rect of the bar while a run is active, so Stop stays uncovered. */
+    private fun runningBarRect(): IntArray? {
+        if (!ClickEngine.status.value.running) return null
+        val params = barParams ?: return null
+        val w = if (barW > 0) barW else barView?.width ?: 0
+        val h = if (barH > 0) barH else barView?.height ?: 0
+        if (w <= 0 || h <= 0) return null
+        return intArrayOf(params.x, params.y, params.x + w, params.y + h)
     }
 
     private fun showSaveScheme() {

@@ -56,4 +56,86 @@ class OverlayChromeTest {
         assertEquals(13f, OverlayChrome.markerLabelSp(2))
         assertEquals(11f, OverlayChrome.markerLabelSp(3))
     }
+
+    @Test
+    fun primaryControl_idlePlayingRecording_differByIconAndBadge() {
+        val idle = OverlayChrome.primaryControl(running = false, recording = false)
+        val playing = OverlayChrome.primaryControl(running = true, recording = false)
+        val recording = OverlayChrome.primaryControl(running = false, recording = true)
+        assertEquals(OverlayChrome.PrimaryIcon.PLAY, idle.icon)
+        assertEquals(OverlayChrome.PrimaryBadge.CIRCLE, idle.badge)
+        assertEquals(OverlayChrome.PrimaryIcon.STOP, playing.icon)
+        assertEquals(OverlayChrome.PrimaryBadge.SQUARE, playing.badge)
+        assertEquals(OverlayChrome.PrimaryIcon.RECORD, recording.icon)
+        assertEquals(OverlayChrome.PrimaryBadge.RING, recording.badge)
+        assertTrue(idle.icon != playing.icon && playing.icon != recording.icon && idle.icon != recording.icon)
+        assertTrue(idle.badge != playing.badge && playing.badge != recording.badge && idle.badge != recording.badge)
+    }
+
+    @Test
+    fun primaryControl_runningWinsOverRecording() {
+        val both = OverlayChrome.primaryControl(running = true, recording = true)
+        assertEquals(OverlayChrome.PrimaryIcon.STOP, both.icon)
+    }
+
+    @Test
+    fun overlapSlots_onlyStackedPointsShareASlotSequence() {
+        val slots = OverlayChrome.overlapSlots(
+            listOf(100f to 100f, 110f to 108f, 400f to 400f),
+            thresholdPx = 40f
+        )
+        assertEquals(0, slots[0])
+        assertEquals(1, slots[1])
+        assertEquals(0, slots[2])
+    }
+
+    @Test
+    fun badgeShift_keepsTheFirstBadgeOnThePointAndSeparatesTheNext() {
+        assertEquals(0 to 0, OverlayChrome.badgeShift(0, 28))
+        val first = OverlayChrome.badgeShift(1, 28)
+        val second = OverlayChrome.badgeShift(2, 28)
+        assertFalse(first == 0 to 0)
+        assertFalse(first == second)
+        val window = OverlayChrome.markerWindowPx(48, first.first, first.second, 30)
+        assertTrue(window / 2 + kotlin.math.abs(first.first) + 15 <= window)
+    }
+
+    @Test
+    fun placeClearOf_paramsPanelDoesNotCoverTheStopBar() {
+        val barL = 24
+        val barT = 80
+        val barR = 360
+        val barB = 160
+        val placed = OverlayChrome.placeClearOf(
+            screenW = 1080,
+            screenH = 2400,
+            preferredW = 440,
+            desiredH = 900,
+            avoidL = barL,
+            avoidT = barT,
+            avoidR = barR,
+            avoidB = barB,
+            margin = 8
+        )
+        assertFalse(placed.intersects(barL, barT, barR, barB))
+        assertTrue(placed.y >= barB)
+        assertTrue(placed.height > 0)
+    }
+
+    @Test
+    fun placeClearOf_putsThePanelAboveABarParkedAtTheBottom() {
+        val placed = OverlayChrome.placeClearOf(
+            screenW = 1080,
+            screenH = 1920,
+            preferredW = 440,
+            desiredH = 700,
+            avoidL = 40,
+            avoidT = 1700,
+            avoidR = 400,
+            avoidB = 1880,
+            margin = 8
+        )
+        assertFalse(placed.intersects(40, 1700, 400, 1880))
+        assertTrue(placed.y + placed.height <= 1700)
+    }
 }
