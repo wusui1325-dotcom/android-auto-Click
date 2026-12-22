@@ -4,6 +4,7 @@
     <string name="accessibility_service_description">用於在其他應用中執行精準自動點擊與手勢。僅在您主動開啟時運作，不會收集任何資料。</string>
 
     <string name="version_line">%1$s · 懸浮控制</string>
+    <string name="current_screen_frame">目前畫面 %1$d×%2$d</string>
     <string name="section_permissions">權限</string>
     <string name="a11y_title">無障礙服務</string>
     <string name="a11y_on">已開啟</string>

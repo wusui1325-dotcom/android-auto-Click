@@ -179,6 +179,46 @@ class OverlayGeometryTest {
     }
 
     @Test
+    fun clampFrame_portraitConfigurationYieldsThatWidthAndHeight() {
+        val (w, h) = OverlayGeometry.clampFrame(
+            displayW = 1080,
+            displayH = 2400,
+            configW = 1080,
+            configH = 2400,
+            configOrientation = OverlayGeometry.ORIENTATION_PORTRAIT
+        )
+        assertEquals(1080, w)
+        assertEquals(2400, h)
+    }
+
+    @Test
+    fun clampFrame_stalePortraitDisplayWithLandscapeConfigurationShowsLandscape() {
+        val (w, h) = OverlayGeometry.clampFrame(
+            displayW = 1080,
+            displayH = 2400,
+            configW = 2400,
+            configH = 1080,
+            configOrientation = OverlayGeometry.ORIENTATION_LANDSCAPE
+        )
+        assertEquals(2400, w)
+        assertEquals(1080, h)
+        assertTrue(w > h)
+    }
+
+    @Test
+    fun clampFrame_staleDisplayAndStaleConfigPixelsStillFollowLandscapeOrientation() {
+        val (w, h) = OverlayGeometry.clampFrame(
+            displayW = 1080,
+            displayH = 2400,
+            configW = 1080,
+            configH = 2400,
+            configOrientation = OverlayGeometry.ORIENTATION_LANDSCAPE
+        )
+        assertEquals(2400, w)
+        assertEquals(1080, h)
+    }
+
+    @Test
     fun clampBarCenter_leftCutoutPinsBarOutOfNotch() {
         val (cx, cy) = OverlayGeometry.clampBarCenter(
             centerX = 40f,

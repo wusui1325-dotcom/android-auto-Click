@@ -26,12 +26,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +53,7 @@ import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.i18n.AppLang
 import com.wusui.androidautoclick.i18n.LocaleHelper
+import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.root.RootStatus
 import com.wusui.androidautoclick.service.OverlayService
@@ -93,6 +97,14 @@ private fun HomeScreen() {
     var a11y by remember { mutableStateOf(PermissionHelper.isAccessibilityEnabled(context)) }
     var overlay by remember { mutableStateOf(PermissionHelper.canDrawOverlay(context)) }
     var pickType by remember { mutableStateOf(false) }
+    var frameW by remember { mutableIntStateOf(0) }
+    var frameH by remember { mutableIntStateOf(0) }
+    val configuration = LocalConfiguration.current
+    fun refreshFrame() {
+        val (w, h) = ScreenMetrics.clampFrame(context)
+        frameW = w
+        frameH = h
+    }
     val overlayRunning by OverlayService.runningFlow.collectAsState()
     val barVertical by AppStore.barVertical.collectAsState()
     val barSize by AppStore.barSize.collectAsState()
@@ -133,10 +145,19 @@ private fun HomeScreen() {
                 a11y = PermissionHelper.isAccessibilityEnabled(context)
                 overlay = PermissionHelper.canDrawOverlay(context)
                 RootClickBackend.refreshDetection()
+                refreshFrame()
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(
+        configuration.orientation,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+        configuration.densityDpi
+    ) {
+        refreshFrame()
     }
 
     Column(
@@ -157,6 +178,12 @@ private fun HomeScreen() {
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(R.string.version_line, BuildConfig.VERSION_NAME),
+            color = AppColors.secondary(),
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.current_screen_frame, frameW, frameH),
             color = AppColors.secondary(),
             fontSize = 12.sp
         )

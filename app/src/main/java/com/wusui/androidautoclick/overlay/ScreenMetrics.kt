@@ -1,6 +1,7 @@
 package com.wusui.androidautoclick.overlay
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -24,6 +25,27 @@ object ScreenMetrics {
         val live = liveDisplaySize(context)
         val fallback = windowMetricsSize(context)
         return OverlayGeometry.preferLiveSize(live.first, live.second, fallback.first, fallback.second)
+    }
+
+    /**
+     * Pixel frame the overlay uses for clamping. Same as [realSize] when
+     * [Display.getRealSize] matches the current configuration orientation;
+     * otherwise the configuration frame, so a stale portrait display size
+     * is not reported after a landscape rotation.
+     */
+    fun clampFrame(context: Context): Pair<Int, Int> {
+        val live = liveDisplaySize(context)
+        val configSize = windowMetricsSize(context)
+        val orientation = try {
+            context.resources.configuration.orientation
+        } catch (_: Exception) {
+            Configuration.ORIENTATION_UNDEFINED
+        }
+        return OverlayGeometry.clampFrame(
+            live.first, live.second,
+            configSize.first, configSize.second,
+            orientation
+        )
     }
 
     fun screenSize(context: Context): ScreenSize {

@@ -4,6 +4,7 @@
     <string name="accessibility_service_description">用于在其他应用中执行精准自动点击与手势。仅在您主动开启时运作，不会收集任何数据。</string>
 
     <string name="version_line">%1$s · 悬浮控制</string>
+    <string name="current_screen_frame">当前画面 %1$d×%2$d</string>
     <string name="section_permissions">权限</string>
     <string name="a11y_title">无障碍服务</string>
     <string name="a11y_on">已开启</string>

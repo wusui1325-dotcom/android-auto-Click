@@ -388,7 +388,7 @@ class OverlayService : Service() {
         }
     }
 
-    private fun screenSize(): Pair<Int, Int> = ScreenMetrics.realSize(this)
+    private fun screenSize(): Pair<Int, Int> = ScreenMetrics.clampFrame(this)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
