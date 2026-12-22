@@ -21,21 +21,19 @@ class ClickAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        if (instance === this) {
-            instance = null
-            ClickEngine.stop()
-            ClickEngine.stopRecording()
-        }
+        detach()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        if (instance === this) {
-            instance = null
-            ClickEngine.stop()
-            ClickEngine.stopRecording()
-        }
+        detach()
         super.onDestroy()
+    }
+
+    private fun detach() {
+        if (instance !== this) return
+        instance = null
+        ClickEngine.onAccessibilityLost()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

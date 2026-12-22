@@ -49,21 +49,21 @@ class GestureDispatcher {
         durationMs: Long,
         onDone: (InjectOutcome) -> Unit
     ) {
-        if (!x.isFinite() || !y.isFinite()) {
-            onDone(InjectOutcome.FAILED)
+        val point = InjectTarget.point(x, y)
+        if (point == null) {
+            // Not a point. Do not snap to the origin and do not fail the run.
+            onDone(InjectOutcome.SKIPPED)
             return
         }
-        val safeX = x.coerceAtLeast(0f)
-        val safeY = y.coerceAtLeast(0f)
         val max = GestureDescription.getMaxGestureDuration()
         // API: stroke duration must be > 0 and ≤ max. No TapTimeout requirement.
         val dur = durationMs.coerceIn(1L, max)
         val gesture = try {
-            val path = Path().apply { moveTo(safeX, safeY) }
+            val path = Path().apply { moveTo(point.first, point.second) }
             val stroke = GestureDescription.StrokeDescription(path, 0, dur)
             GestureDescription.Builder().addStroke(stroke).build()
         } catch (_: Exception) {
-            onDone(InjectOutcome.FAILED)
+            onDone(InjectOutcome.SKIPPED)
             return
         }
         enqueue(service, gesture, onDone)
@@ -78,25 +78,24 @@ class GestureDispatcher {
         durationMs: Long,
         onDone: (InjectOutcome) -> Unit
     ) {
-        if (!x1.isFinite() || !y1.isFinite() || !x2.isFinite() || !y2.isFinite()) {
-            onDone(InjectOutcome.FAILED)
+        val start = InjectTarget.point(x1, y1)
+        val end = InjectTarget.point(x2, y2)
+        if (start == null || end == null) {
+            onDone(InjectOutcome.SKIPPED)
             return
         }
-        val sx1 = x1.coerceAtLeast(0f)
-        val sy1 = y1.coerceAtLeast(0f)
-        val sx2 = x2.coerceAtLeast(0f)
-        val sy2 = y2.coerceAtLeast(0f)
         val max = GestureDescription.getMaxGestureDuration()
         val dur = durationMs.coerceIn(1L, max)
         val gesture = try {
             val path = Path().apply {
-                moveTo(sx1, sy1)
-                lineTo(sx2, sy2)
+                moveTo(start.first, start.second)
+                // Identical endpoints are a press at that point, not a move to (0, 0).
+                if (start != end) lineTo(end.first, end.second)
             }
             val stroke = GestureDescription.StrokeDescription(path, 0, dur)
             GestureDescription.Builder().addStroke(stroke).build()
         } catch (_: Exception) {
-            onDone(InjectOutcome.FAILED)
+            onDone(InjectOutcome.SKIPPED)
             return
         }
         enqueue(service, gesture, onDone)

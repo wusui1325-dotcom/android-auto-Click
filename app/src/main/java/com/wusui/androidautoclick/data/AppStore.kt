@@ -3,6 +3,7 @@ package com.wusui.androidautoclick.data
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import java.io.File
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
@@ -24,6 +25,8 @@ object AppStore {
 
     private const val PREF = "autoclick_v3"
     private const val KEY_LIVE = "liveSession"
+    private const val SCHEMES_FILE = "schemes.json"
+    private const val LIVE_FILE = "live-session.json"
     private var prefs: SharedPreferences? = null
     var appContext: Context? = null
         private set
@@ -250,18 +253,24 @@ object AppStore {
 
     // ── Schemes ────────────────────────────────────────────────
 
-    fun saveScheme(name: String): Boolean {
-        if (name.isBlank()) return false
-        if (_nodes.value.isEmpty() && _type.value != SessionType.RECORD) return false
+    enum class SaveSchemeResult { SAVED, REJECTED, NOT_WRITTEN }
+
+    fun saveScheme(name: String): SaveSchemeResult {
+        if (name.isBlank()) return SaveSchemeResult.REJECTED
+        if (_nodes.value.isEmpty() && _type.value != SessionType.RECORD) return SaveSchemeResult.REJECTED
         val scheme = Scheme(
             name = name.trim(),
             type = _type.value,
             nodes = _nodes.value.map { it.copy() },
             params = _params.value
         )
-        _schemes.update { it + (scheme.name to scheme) }
-        persistSchemes()
-        return true
+        val previous = _schemes.value
+        _schemes.value = previous + (scheme.name to scheme)
+        if (!persistSchemes()) {
+            _schemes.value = previous
+            return SaveSchemeResult.NOT_WRITTEN
+        }
+        return SaveSchemeResult.SAVED
     }
 
     fun useScheme(name: String): Boolean {
@@ -277,8 +286,10 @@ object AppStore {
     }
 
     fun deleteScheme(name: String) {
-        _schemes.update { it - name }
-        persistSchemes()
+        val previous = _schemes.value
+        if (name !in previous) return
+        _schemes.value = previous - name
+        if (!persistSchemes()) _schemes.value = previous
     }
 
     fun snapshotScheme(name: String = "目前"): Scheme =
@@ -316,16 +327,37 @@ object AppStore {
             ?.apply()
     }
 
+    private fun storeDir(): File? = appContext?.filesDir
+
     private fun loadSchemes() {
-        _schemes.value = SchemeJson.decodeSchemes(prefs?.getString("schemes", null))
+        val dir = storeDir()
+        val fromFile = dir?.let { DurableText.load(it, SCHEMES_FILE, SchemeJson::isWellFormedList) }
+        val raw = fromFile ?: prefs?.getString("schemes", null)?.takeIf(SchemeJson::isWellFormedList)
+        _schemes.value = SchemeJson.decodeSchemes(raw)
+        if (fromFile == null && raw != null && dir != null) {
+            DurableText.save(dir, SCHEMES_FILE, raw, SchemeJson::isWellFormedList)
+        }
     }
 
-    private fun persistSchemes() {
-        prefs?.edit()?.putString("schemes", SchemeJson.encodeSchemes(_schemes.value.values))?.apply()
+    /** False when the new text could not be stored. The previous file is left intact. */
+    private fun persistSchemes(): Boolean {
+        val text = SchemeJson.encodeSchemes(_schemes.value.values)
+        val dir = storeDir()
+        if (dir != null && !DurableText.save(dir, SCHEMES_FILE, text, SchemeJson::isWellFormedList)) {
+            return false
+        }
+        prefs?.edit()?.putString("schemes", text)?.apply()
+        return true
     }
 
     private fun loadLiveSession() {
-        val session = SchemeJson.decodeLive(prefs?.getString(KEY_LIVE, null)) ?: return
+        val dir = storeDir()
+        val fromFile = dir?.let { DurableText.load(it, LIVE_FILE, SchemeJson::isWellFormedLive) }
+        val raw = fromFile ?: prefs?.getString(KEY_LIVE, null)?.takeIf(SchemeJson::isWellFormedLive)
+        if (fromFile == null && raw != null && dir != null) {
+            DurableText.save(dir, LIVE_FILE, raw, SchemeJson::isWellFormedLive)
+        }
+        val session = SchemeJson.decodeLive(raw) ?: return
         if (!session.open) return
         _type.value = session.type
         _nodes.value = session.nodes
@@ -340,12 +372,18 @@ object AppStore {
      */
     @SuppressLint("ApplySharedPref")
     private fun persistLiveSession(durable: Boolean = false) {
-        val session = SchemeJson.LiveSession(
-            open = _sessionOpen.value,
-            type = _type.value,
-            nodes = _nodes.value
+        val text = SchemeJson.encodeLive(
+            SchemeJson.LiveSession(
+                open = _sessionOpen.value,
+                type = _type.value,
+                nodes = _nodes.value
+            )
         )
-        val editor = prefs?.edit()?.putString(KEY_LIVE, SchemeJson.encodeLive(session)) ?: return
+        val dir = storeDir()
+        if (dir != null && !DurableText.save(dir, LIVE_FILE, text, SchemeJson::isWellFormedLive)) {
+            return
+        }
+        val editor = prefs?.edit()?.putString(KEY_LIVE, text) ?: return
         if (durable) editor.commit() else editor.apply()
     }
 }

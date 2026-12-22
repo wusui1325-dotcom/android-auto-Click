@@ -45,15 +45,21 @@ object ClickEngine {
     private var startElapsed = 0L
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
+    private var screenInteractive = true
 
     private fun useRootBackend(): Boolean =
         AppStore.clickBackend.value == ClickBackend.ROOT
 
     fun start(fromOverlay: Boolean = false): Boolean {
-        if (_status.value.running) return true
-        if (_status.value.recording) {
-            setError(msg(R.string.err_stop_recording))
-            return false
+        when (EngineSession.requestPlayback(_status.value.running, _status.value.recording)) {
+            EngineSession.Start.ALREADY_RUNNING -> return true
+            EngineSession.Start.BLOCKED_BY_RECORDING -> {
+                setError(msg(R.string.err_stop_recording))
+                return false
+            }
+            EngineSession.Start.PROCEED,
+            EngineSession.Start.ALREADY_RECORDING,
+            EngineSession.Start.BLOCKED_BY_PLAYBACK -> Unit
         }
         val root = useRootBackend()
         if (!root) {
@@ -144,9 +150,15 @@ object ClickEngine {
     // ── Recording ──────────────────────────────────────────────
 
     fun startRecording(clear: Boolean = false): Boolean {
-        if (_status.value.running) {
-            setError(msg(R.string.err_stop_running))
-            return false
+        when (EngineSession.requestRecording(_status.value.running, _status.value.recording)) {
+            EngineSession.Start.ALREADY_RECORDING -> return true
+            EngineSession.Start.BLOCKED_BY_PLAYBACK -> {
+                setError(msg(R.string.err_stop_running))
+                return false
+            }
+            EngineSession.Start.PROCEED,
+            EngineSession.Start.ALREADY_RUNNING,
+            EngineSession.Start.BLOCKED_BY_RECORDING -> Unit
         }
         if (ClickAccessibilityService.instance == null) {
             setError(msg(R.string.err_need_a11y))
@@ -159,6 +171,7 @@ object ClickEngine {
     }
 
     fun stopRecording() {
+        if (!_status.value.recording) return
         _status.update { it.copy(recording = false, message = msg(R.string.status_record_done)) }
     }
 
@@ -168,8 +181,45 @@ object ClickEngine {
         } else startRecording(clear = AppStore.nodes.value.isEmpty())
     }
 
+    /**
+     * Screen off pauses injection so the run does not click the lock screen.
+     * Pending delays are dropped. The run stays armed and continues on screen on.
+     */
+    fun setScreenInteractive(interactive: Boolean) {
+        val transition = ScreenGate.onInteractiveChange(
+            wasInteractive = screenInteractive,
+            nowInteractive = interactive,
+            running = _status.value.running
+        )
+        screenInteractive = interactive
+        if (transition.cancelPending) {
+            generation++
+            main.removeCallbacksAndMessages(null)
+            dispatcher.reset()
+            RootClickBackend.resetQueue()
+        }
+        if (transition.resumePlayback) {
+            val gen = generation
+            main.post {
+                if (gen == generation && _status.value.running && screenInteractive) tick(gen)
+            }
+        }
+    }
+
+    /** Accessibility went away. Root playback keeps running. Recording cannot. */
+    fun onAccessibilityLost() {
+        val loss = EngineSession.accessibilityLost(
+            usingRoot = useRootBackend(),
+            running = _status.value.running,
+            recording = _status.value.recording
+        )
+        if (loss.reportDisconnect) setError(msg(R.string.err_a11y_disconnected))
+        if (loss.stopPlayback) stop()
+        if (loss.stopRecording) stopRecording()
+    }
+
     fun onAccessibilityClick(x: Float, y: Float) {
-        if (!_status.value.recording) return
+        if (!_status.value.recording || !screenInteractive) return
         val now = SystemClock.elapsedRealtime()
         val gap = RecordGap.between(
             hasPrevious = AppStore.nodes.value.isNotEmpty(),
@@ -182,8 +232,11 @@ object ClickEngine {
 
     // ── Playback ───────────────────────────────────────────────
 
+    private fun stillCurrent(gen: Int): Boolean =
+        RunControl.callbackStillCurrent(gen, generation, _status.value.running && screenInteractive)
+
     private fun tick(gen: Int) {
-        if (gen != generation || !_status.value.running) return
+        if (!stillCurrent(gen)) return
         val root = useRootBackend()
         if (root) {
             if (!RootClickBackend.isReady()) {
@@ -223,7 +276,7 @@ object ClickEngine {
                             val (x1, y1) = jitter(item.node.x, item.node.y, params)
                             val (x2, y2) = jitter(end.x, end.y, params)
                             injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
-                                if (gen != generation) return@injectSwipe
+                                if (!stillCurrent(gen)) return@injectSwipe
                                 if (!applyOutcome(outcome, bump = true)) return@injectSwipe
                                 finishStep(gen, decision)
                             }
@@ -237,7 +290,7 @@ object ClickEngine {
     }
 
     private fun finishStep(gen: Int, decision: PlaybackPlan.Decision.Run) {
-        if (gen != generation || !_status.value.running) return
+        if (!stillCurrent(gen)) return
         if (decision.stopWhenDone) stop() else scheduleAfter(gen, decision.gapAfterMs)
     }
 
@@ -248,7 +301,7 @@ object ClickEngine {
         done: Int,
         decision: PlaybackPlan.Decision.Run
     ) {
-        if (gen != generation || !_status.value.running) return
+        if (!stillCurrent(gen)) return
         val elapsed = SystemClock.elapsedRealtime() - startElapsed
         if (RunTiming.deadlineReached(AppStore.params.value.stopAfterMs, elapsed)) {
             stop(); return
@@ -259,7 +312,7 @@ object ClickEngine {
         }
         val (x, y) = jitter(node.x, node.y, params)
         injectClick(x, y, node.tapDurationMs.coerceAtLeast(1L)) { outcome ->
-            if (gen != generation) return@injectClick
+            if (!stillCurrent(gen)) return@injectClick
             if (!applyOutcome(outcome, bump = true)) return@injectClick
             // No extra delay: injectors are strictly serial.
             // Next tap / interval waits only for completion + the step gap.
@@ -268,6 +321,10 @@ object ClickEngine {
     }
 
     private fun injectClick(x: Float, y: Float, durationMs: Long, onDone: (InjectOutcome) -> Unit) {
+        if (InjectTarget.point(x, y) == null) {
+            onDone(InjectOutcome.SKIPPED)
+            return
+        }
         if (useRootBackend()) {
             RootClickBackend.click(x, y, durationMs) { ok ->
                 onDone(if (ok) InjectOutcome.SUCCESS else InjectOutcome.FAILED)
@@ -290,6 +347,10 @@ object ClickEngine {
         durationMs: Long,
         onDone: (InjectOutcome) -> Unit
     ) {
+        if (InjectTarget.point(x1, y1) == null || InjectTarget.point(x2, y2) == null) {
+            onDone(InjectOutcome.SKIPPED)
+            return
+        }
         if (useRootBackend()) {
             RootClickBackend.swipe(x1, y1, x2, y2, durationMs) { ok ->
                 onDone(if (ok) InjectOutcome.SUCCESS else InjectOutcome.FAILED)
@@ -305,7 +366,7 @@ object ClickEngine {
     }
 
     private fun scheduleAfter(gen: Int, gap: Long) {
-        if (gen != generation || !_status.value.running) return
+        if (!stillCurrent(gen)) return
         val elapsed = SystemClock.elapsedRealtime() - startElapsed
         when (val plan = RunTiming.planGap(AppStore.params.value.stopAfterMs, elapsed, gap)) {
             RunTiming.GapPlan.StopNow -> stop()
@@ -319,16 +380,16 @@ object ClickEngine {
      * Long waits are sliced so a single [Handler.postDelayed] delay cannot overflow.
      */
     private fun postEngine(gen: Int, waitMs: Long, block: () -> Unit) {
-        if (gen != generation || !_status.value.running) return
+        if (!stillCurrent(gen)) return
         if (waitMs <= 0L) {
             main.post {
-                if (gen == generation && _status.value.running) block()
+                if (stillCurrent(gen)) block()
             }
             return
         }
         val slice = minOf(waitMs, 60_000L)
         main.postDelayed({
-            if (gen != generation || !_status.value.running) return@postDelayed
+            if (!stillCurrent(gen)) return@postDelayed
             val rest = waitMs - slice
             if (rest > 0L) postEngine(gen, rest, block) else block()
         }, slice)

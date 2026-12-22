@@ -172,10 +172,16 @@ object PlaybackPlan {
     }
 }
 
-/** Elapsed time between recorded clicks. The previous point must keep the real gap. */
+/**
+ * Elapsed time between recorded clicks. The previous point must keep the real gap.
+ * Subtraction is done only when both stamps are ordered and non-negative, so a
+ * wrapped Long cannot become a multi-year wait.
+ */
 object RecordGap {
     fun between(hasPrevious: Boolean, nowMs: Long, lastStampMs: Long): Long {
         if (!hasPrevious) return 0L
-        return (nowMs - lastStampMs).coerceAtLeast(0L)
+        if (nowMs < 0L || lastStampMs < 0L) return 0L
+        if (nowMs < lastStampMs) return 0L
+        return nowMs - lastStampMs
     }
 }

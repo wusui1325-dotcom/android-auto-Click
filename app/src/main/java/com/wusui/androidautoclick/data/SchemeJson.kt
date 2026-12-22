@@ -23,6 +23,19 @@ object SchemeJson {
         val nodes: List<TouchNode>
     )
 
+    fun isWellFormedList(raw: String): Boolean = try {
+        JSONArray(raw)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    fun isWellFormedLive(raw: String): Boolean = try {
+        JSONObject(raw).has("open")
+    } catch (_: Exception) {
+        false
+    }
+
     fun encodeSchemes(schemes: Collection<Scheme>): String {
         val arr = JSONArray()
         schemes.forEach { arr.put(schemeToJson(it)) }

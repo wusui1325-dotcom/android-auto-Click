@@ -1,7 +1,10 @@
 package com.wusui.androidautoclick.service
 
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -13,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -103,6 +107,7 @@ class OverlayService : Service() {
     private var lastRotation = -1
     private var lastToastedError = ""
     private var displayManager: DisplayManager? = null
+    private var screenReceiver: BroadcastReceiver? = null
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -132,6 +137,7 @@ class OverlayService : Service() {
         displayManager = getSystemService(DISPLAY_SERVICE) as DisplayManager
         rememberScreen()
         displayManager?.registerDisplayListener(displayListener, mainHandler)
+        watchScreen()
         startFg()
         // Only refresh markers when nodes, deleteMode, or running-lock state actually change —
         // NOT on every ClickEngine totalActions/currentOrder tick during playback.
@@ -568,10 +574,12 @@ class OverlayService : Service() {
             when (type) {
                 SessionType.MULTI -> {
                     iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
+                        if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
                     iconBtn(FlatIconView.Kind.DRAG, s(R.string.action_drag)) {
+                        if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
                         AppStore.addDragGroup(cw * 0.35f, ch / 2f, cw * 0.65f, ch / 2f)
                     }
@@ -599,6 +607,7 @@ class OverlayService : Service() {
                         rebuildBar(animated = false)
                     }
                     iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
+                        if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
@@ -1306,9 +1315,13 @@ class OverlayService : Service() {
                 setPadding(0, dp(12), 0, 0)
                 setOnClickListener {
                     val name = et.text.toString().trim()
-                    if (AppStore.saveScheme(name)) {
-                        dismissPopup(); toast(s(R.string.toast_saved, name))
-                    } else toast(s(R.string.toast_save_fail))
+                    when (AppStore.saveScheme(name)) {
+                        AppStore.SaveSchemeResult.SAVED -> {
+                            dismissPopup(); toast(s(R.string.toast_saved, name))
+                        }
+                        AppStore.SaveSchemeResult.NOT_WRITTEN -> toast(s(R.string.toast_save_not_written))
+                        AppStore.SaveSchemeResult.REJECTED -> toast(s(R.string.toast_save_fail))
+                    }
                 }
             })
         }
@@ -1378,7 +1391,47 @@ class OverlayService : Service() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
+    /** A running script must not gain new injection targets until it is stopped. */
+    private fun allowPointEdit(): Boolean {
+        if (!ClickEngine.status.value.running) return true
+        toast(s(R.string.err_stop_running))
+        return false
+    }
+
+    private fun watchScreen() {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            ClickEngine.setScreenInteractive(pm.isInteractive)
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_OFF -> ClickEngine.setScreenInteractive(false)
+                        Intent.ACTION_SCREEN_ON -> ClickEngine.setScreenInteractive(true)
+                    }
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(receiver, filter)
+            }
+            screenReceiver = receiver
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
+        screenReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+        }
+        screenReceiver = null
         displayManager?.unregisterDisplayListener(displayListener)
         displayManager = null
         observeJob?.cancel()

@@ -96,6 +96,7 @@
     <string name="scheme_name_hint">方案名稱</string>
     <string name="toast_saved">已保存「%1$s」</string>
     <string name="toast_save_fail">保存失敗（需有觸控點且名稱非空）</string>
+    <string name="toast_save_not_written">無法寫入儲存空間，方案未保存</string>
     <string name="toast_invalid_number">數字格式不正確，尚未套用</string>
     <string name="toast_overlay_start_fail">無法啟動懸浮控制</string>
     <string name="resume_session">繼續上次的觸控點</string>
