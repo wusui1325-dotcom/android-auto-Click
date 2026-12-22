@@ -50,7 +50,7 @@
 
     <string name="section_help">Help</string>
     <string name="help_title">Quick guide</string>
-    <string name="help_body">Flat B&amp;W control bar — rotate, resize, drag from center (works when collapsed). Drag a point clearly to reposition it (a short tap or slight finger jitter does not move it); long-press sets interval / count / tap duration. Last point interval = wait before the next cycle.</string>
+    <string name="help_body">Flat B&amp;W control bar — rotate, resize, drag from center (works when collapsed). Drag a point clearly to reposition it (a short tap or slight finger jitter does not move it); long-press lets you type X / Y and set interval / count / tap duration. Last point interval = wait before the next cycle.</string>
 
     <string name="section_about">About</string>
     <string name="about_title">Version</string>
@@ -80,8 +80,11 @@
     <string name="node_rhythm_hint">Pace ≈ press duration + this gap; gestures are serial — 1 ms cannot mean one tap per ms.</string>
     <string name="node_tap_duration">Tap duration (ms, ≥1)</string>
     <string name="node_click_count">Taps per cycle</string>
+    <string name="node_x">X coordinate</string>
+    <string name="node_y">Y coordinate</string>
     <string name="apply">Apply</string>
     <string name="toast_node_updated">Updated point %1$d</string>
+    <string name="toast_invalid_coordinate">Invalid coordinate. Enter a whole number.</string>
 
     <string name="params_title">Parameters</string>
     <string name="params_cycles">Cycles (blank = ∞)</string>

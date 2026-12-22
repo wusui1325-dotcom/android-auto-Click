@@ -41,6 +41,7 @@ import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.LayoutOffset
 import com.wusui.androidautoclick.overlay.OverlayGeometry
+import com.wusui.androidautoclick.overlay.PointCoordinates
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.ui.FlatIconView
@@ -60,7 +61,7 @@ import kotlin.math.abs
 
 /**
  * Floating control bar (center-drag, H/V) + ordered touch markers (alpha 0.75).
- * Tap marker = position only / delete; long-press = adjust interval & click count.
+ * Tap marker = position only / delete; long-press = adjust x/y, interval & click count.
  */
 class OverlayService : Service() {
 
@@ -1098,7 +1099,11 @@ class OverlayService : Service() {
         }
     }
 
-    private fun fieldRow(label: String, value: String): Pair<LinearLayout, EditText> {
+    private fun fieldRow(
+        label: String,
+        value: String,
+        signed: Boolean = false
+    ): Pair<LinearLayout, EditText> {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1112,7 +1117,11 @@ class OverlayService : Service() {
         })
         val et = EditText(this).apply {
             setText(value)
-            inputType = InputType.TYPE_CLASS_NUMBER
+            inputType = if (signed) {
+                InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+            } else {
+                InputType.TYPE_CLASS_NUMBER
+            }
             setTextColor(Color.parseColor("#1D1D1F"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setBackgroundColor(Color.parseColor("#E5E5EA"))
@@ -1139,6 +1148,18 @@ class OverlayService : Service() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 setPadding(0, 0, 0, dp(6))
             })
+            val (rX, etX) = fieldRow(
+                s(R.string.node_x),
+                PointCoordinates.formatStored(live.x),
+                signed = true
+            )
+            addView(rX)
+            val (rY, etY) = fieldRow(
+                s(R.string.node_y),
+                PointCoordinates.formatStored(live.y),
+                signed = true
+            )
+            addView(rY)
             val (r1, etInterval) = fieldRow(intervalLabel, live.intervalToNextMs.toString())
             addView(r1)
             val (rTap, etTap) = fieldRow(s(R.string.node_tap_duration), live.tapDurationMs.toString())
@@ -1153,6 +1174,24 @@ class OverlayService : Service() {
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, dp(12), 0, 0)
                 setOnClickListener {
+                    val xRaw = etX.text.toString()
+                    val yRaw = etY.text.toString()
+                    val xPrefill = PointCoordinates.formatStored(live.x)
+                    val yPrefill = PointCoordinates.formatStored(live.y)
+                    val x = if (xRaw.trim() == xPrefill) {
+                        live.x
+                    } else {
+                        PointCoordinates.parseTypedInteger(xRaw)?.toFloat()
+                    }
+                    val y = if (yRaw.trim() == yPrefill) {
+                        live.y
+                    } else {
+                        PointCoordinates.parseTypedInteger(yRaw)?.toFloat()
+                    }
+                    if (x == null || y == null) {
+                        toast(s(R.string.toast_invalid_coordinate))
+                        return@setOnClickListener
+                    }
                     val interval = etInterval.text.toString().toLongOrNull()?.coerceAtLeast(0)
                         ?: live.intervalToNextMs
                     val taps = etTap.text.toString().toLongOrNull()?.coerceAtLeast(1)
@@ -1161,6 +1200,8 @@ class OverlayService : Service() {
                         ?: live.clickCount
                     AppStore.updateNode(live.id) {
                         it.copy(
+                            x = x,
+                            y = y,
                             intervalToNextMs = interval,
                             tapDurationMs = taps,
                             clickCount = clicks

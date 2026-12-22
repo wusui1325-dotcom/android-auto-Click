@@ -50,7 +50,7 @@
 
     <string name="section_help">说明</string>
     <string name="help_title">操作概要</string>
-    <string name="help_body">控制栏黑白平面图标，可调横竖／大小、以中心拖动（收起亦可）。触控点需明显拖动才会改位置（轻点或轻微位移不会移动）；长按调间隔／次数／点击时长。末点间隔＝下一轮循环等待。</string>
+    <string name="help_body">控制栏黑白平面图标，可调横竖／大小、以中心拖动（收起亦可）。触控点需明显拖动才会改位置（轻点或轻微位移不会移动）；长按可输入 X／Y 坐标，并调间隔／次数／点击时长。末点间隔＝下一轮循环等待。</string>
 
     <string name="section_about">关于</string>
     <string name="about_title">版本信息</string>
@@ -80,8 +80,11 @@
     <string name="node_rhythm_hint">实际节奏≈按下时长+此间隔；手势必须串行，1ms 做不到「每毫秒一点」</string>
     <string name="node_tap_duration">点击时长(ms,≥1)</string>
     <string name="node_click_count">单次点击次数</string>
+    <string name="node_x">X 坐标</string>
+    <string name="node_y">Y 坐标</string>
     <string name="apply">应用</string>
     <string name="toast_node_updated">已更新点 %1$d</string>
+    <string name="toast_invalid_coordinate">坐标无效，请输入整数</string>
 
     <string name="params_title">参数调整</string>
     <string name="params_cycles">循环次数(空=无限)</string>

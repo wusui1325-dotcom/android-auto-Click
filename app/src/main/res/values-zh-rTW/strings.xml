@@ -50,7 +50,7 @@
 
     <string name="section_help">說明</string>
     <string name="help_title">操作概要</string>
-    <string name="help_body">控制列黑白平面圖示，可調橫豎／大小、以中心拖動（收起亦可）。觸控點需明顯拖動才會改位置（輕點或輕微位移不會移動）；長按調間隔／次數／點擊時長。末點間隔＝下一輪循環等待。</string>
+    <string name="help_body">控制列黑白平面圖示，可調橫豎／大小、以中心拖動（收起亦可）。觸控點需明顯拖動才會改位置（輕點或輕微位移不會移動）；長按可輸入 X／Y 座標，並調間隔／次數／點擊時長。末點間隔＝下一輪循環等待。</string>
 
     <string name="section_about">關於</string>
     <string name="about_title">版本資訊</string>
@@ -80,8 +80,11 @@
     <string name="node_rhythm_hint">實際節奏≈按下時長+此間隔；手勢必須串行，1ms 做不到「每毫秒一點」</string>
     <string name="node_tap_duration">點擊時長(ms,≥1)</string>
     <string name="node_click_count">單次點擊次數</string>
+    <string name="node_x">X 座標</string>
+    <string name="node_y">Y 座標</string>
     <string name="apply">套用</string>
     <string name="toast_node_updated">已更新點 %1$d</string>
+    <string name="toast_invalid_coordinate">座標無效，請輸入整數</string>
 
     <string name="params_title">參數調整</string>
     <string name="params_cycles">循環次數(空=無限)</string>
