@@ -70,6 +70,11 @@ object ScreenMetrics {
         return ScreenSize(w, h)
     }
 
+    /**
+     * Frame for pulling one point back on screen. Same #4 reconciled size.
+     */
+    fun frameForPointPull(context: Context): ScreenSize = currentFrame(context)
+
     /** Natural (ROTATION_0) pixel size for a stable uinput / digitizer ABS range. */
     fun nativeSize(context: Context): Pair<Int, Int> {
         val (w, h) = realSize(context)
