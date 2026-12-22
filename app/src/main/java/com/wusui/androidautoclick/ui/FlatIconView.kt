@@ -17,7 +17,7 @@ class FlatIconView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     enum class Kind {
-        PLAY, STOP, STEP, PAUSE, PLUS, DRAG, DELETE, RECORD, RECORD_ON,
+        PLAY, STOP, STEP, PAUSE, PLUS, UNDO, DRAG, DELETE, RECORD, RECORD_ON,
         COLLAPSE, EXPAND, SAVE, SCHEME, PARAMS, CLOSE
     }
 
@@ -90,6 +90,15 @@ class FlatIconView @JvmOverloads constructor(
             Kind.PLUS -> {
                 canvas.drawLine(cx, t + stroke, cx, b - stroke, paint)
                 canvas.drawLine(l + stroke, cy, r - stroke, cy, paint)
+            }
+            Kind.UNDO -> {
+                // curved arrow pointing left
+                tmp.set(l + stroke, t + stroke, r - stroke, b - stroke)
+                canvas.drawArc(tmp, 40f, 250f, false, paint)
+                path.moveTo(l + stroke, cy - (b - t) * 0.08f)
+                path.lineTo(l + stroke, t + stroke)
+                path.lineTo(l + (r - l) * 0.38f, t + (b - t) * 0.22f)
+                canvas.drawPath(path, paint)
             }
             Kind.DRAG -> {
                 // ↔ two chevrons

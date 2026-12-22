@@ -1033,6 +1033,10 @@ class OverlayService : Service() {
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
+                    iconBtn(FlatIconView.Kind.UNDO, s(R.string.action_undo_point)) {
+                        if (!allowPointEdit()) return@iconBtn
+                        AppStore.undoLastAddedPoint(runActive = ClickEngine.status.value.running)
+                    }
                     iconBtn(FlatIconView.Kind.DRAG, s(R.string.action_drag)) {
                         if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
@@ -1065,6 +1069,10 @@ class OverlayService : Service() {
                         if (!allowPointEdit()) return@iconBtn
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
+                    }
+                    iconBtn(FlatIconView.Kind.UNDO, s(R.string.action_undo_point)) {
+                        if (!allowPointEdit()) return@iconBtn
+                        AppStore.undoLastAddedPoint(runActive = ClickEngine.status.value.running)
                     }
                 }
                 SessionType.SINGLE -> { }

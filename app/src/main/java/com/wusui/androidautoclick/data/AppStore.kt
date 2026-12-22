@@ -221,6 +221,7 @@ object AppStore {
             }
         }
         _pointFrame.value = if (sw > 1 && sh > 1) PointFrame(sw, sh) else PointFrame.UNKNOWN
+        lastAddedPointUndo.clear()
         persistLiveSession(durable = true)
     }
 
@@ -230,6 +231,7 @@ object AppStore {
         _nodes.value = emptyList()
         _pointFrame.value = PointFrame.UNKNOWN
         _activeSchemeName.value = ""
+        lastAddedPointUndo.clear()
         persistLiveSession(durable = true)
     }
 
@@ -246,7 +248,12 @@ object AppStore {
         _deleteMode.value = on
     }
 
+    private val lastAddedPointUndo = LastAddedPointUndo()
+
+    fun canUndoLastAddedPoint(): Boolean = lastAddedPointUndo.canUndo
+
     fun addClickPoint(x: Float, y: Float): TouchNode {
+        lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
         val next = (_nodes.value.maxOfOrNull { it.order } ?: 0) + 1
         val node = TouchNode(
             order = next, x = x, y = y,
@@ -260,6 +267,7 @@ object AppStore {
     }
 
     fun addDragGroup(x1: Float, y1: Float, x2: Float, y2: Float) {
+        lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
         val gid = UUID.randomUUID().toString()
         val base = (_nodes.value.maxOfOrNull { it.order } ?: 0)
         val gap = PlaybackPlan.DEFAULT_DRAG_START_GAP
@@ -296,12 +304,25 @@ object AppStore {
         }
         renumber()
         _deleteMode.value = false
+        lastAddedPointUndo.clear()
         persistLiveSession()
     }
 
     fun clearNodes() {
         _nodes.value = emptyList()
+        lastAddedPointUndo.clear()
         persistLiveSession()
+    }
+
+    /**
+     * Restore the node list to the state before the most recent add.
+     * No-op when there is nothing to undo, or [runActive] is true.
+     */
+    fun undoLastAddedPoint(runActive: Boolean): Boolean {
+        val restored = lastAddedPointUndo.undo(runActive) ?: return false
+        _nodes.value = restored
+        persistLiveSession()
+        return true
     }
 
     /**
@@ -326,6 +347,7 @@ object AppStore {
     }
 
     fun appendRecordedClick(x: Float, y: Float, gapMs: Long) {
+        lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
         val tap = _params.value.tapDurationMs.coerceAtLeast(1)
         val gap = gapMs.coerceAtLeast(0)
         _nodes.update { list ->
@@ -460,6 +482,7 @@ object AppStore {
             PointFrame.UNKNOWN
         }
         _activeSchemeName.value = used.name
+        lastAddedPointUndo.clear()
         persistParams()
         persistLiveSession(durable = true)
         return true
