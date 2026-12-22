@@ -59,6 +59,7 @@ import com.wusui.androidautoclick.overlay.LayoutOffset
 import com.wusui.androidautoclick.overlay.OffscreenEdge
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.PointRef
+import com.wusui.androidautoclick.overlay.ScreenAwake
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.overlay.ScreenSize
 import com.wusui.androidautoclick.root.RootClickBackend
@@ -214,6 +215,7 @@ class OverlayService : Service() {
                 .collect {
                     rebuildBarIfNeeded()
                     refreshStatusLine()
+                    syncKeepScreenOn()
                     toastEngineError()
                 }
         }
@@ -1075,7 +1077,15 @@ class OverlayService : Service() {
         ).apply {
             x = (barCenterX - barW / 2f).toInt()
             y = (barCenterY - barH / 2f).toInt()
+            flags = ScreenAwake.afterStart(
+                flags,
+                started = st.running,
+                keepScreenOnBit = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
         }
+        // ViewRootImpl recomputes FLAG_KEEP_SCREEN_ON from the hierarchy, so the
+        // root view has to agree with the layout flag or the next traversal clears it.
+        host.keepScreenOn = ScreenAwake.shouldKeepScreenOn(st.running)
         wireBarDrag(host, lp)
         try {
             if (enterAnim) {
@@ -1168,10 +1178,50 @@ class OverlayService : Service() {
         }
     }
 
+    /**
+     * Hold the existing control-bar window awake only while a click run is active.
+     * Idle overlay, a failed start, and a stopped run leave the screen free to time out.
+     */
+    private fun syncKeepScreenOn() {
+        val params = barParams ?: return
+        val view = barView ?: return
+        val runActive = ClickEngine.status.value.running
+        view.keepScreenOn = ScreenAwake.shouldKeepScreenOn(runActive)
+        val next = ScreenAwake.apply(
+            params.flags,
+            runActive,
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
+        if (next == params.flags) return
+        params.flags = next
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun removeBar() {
         barAnimating = false
-        barView?.animate()?.cancel()
-        barView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        val view = barView
+        val params = barParams
+        view?.animate()?.cancel()
+        if (view != null && params != null) {
+            view.keepScreenOn = false
+            params.flags = ScreenAwake.afterOverlayRemoved(
+                params.flags,
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+            try {
+                windowManager.updateViewLayout(view, params)
+            } catch (_: Exception) {
+            }
+        }
+        view?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Exception) {
+            }
+        }
         barView = null
         barParams = null
         statusLine = null
