@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
+import com.wusui.androidautoclick.engine.NodeReorder
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
@@ -176,6 +177,16 @@ object AppStore {
 
     fun moveNode(id: String, x: Float, y: Float) {
         updateNode(id) { it.copy(x = x, y = y) }
+    }
+
+    /** Swap this point (or its drag group) with the previous play unit. No-op while a run is active. */
+    fun moveNodeUp(id: String, runActive: Boolean) {
+        _nodes.value = NodeReorder.moveUp(_nodes.value, id, runActive)
+    }
+
+    /** Swap this point (or its drag group) with the next play unit. No-op while a run is active. */
+    fun moveNodeDown(id: String, runActive: Boolean) {
+        _nodes.value = NodeReorder.moveDown(_nodes.value, id, runActive)
     }
 
     fun removeNodeOrGroup(id: String) {

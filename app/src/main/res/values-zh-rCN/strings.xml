@@ -148,6 +148,8 @@
     <string name="err_root_disconnected">Root 连接已中断</string>
     <string name="params_swipe_duration">滑动时长(ms)</string>
     <string name="action_delete_node">删除此点</string>
+    <string name="action_move_up">上移</string>
+    <string name="action_move_down">下移</string>
     <string name="toast_scheme_deleted">已删除“%1$s”</string>
 </resources>
 
