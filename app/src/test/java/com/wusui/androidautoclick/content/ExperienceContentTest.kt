@@ -8,6 +8,7 @@ import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -252,6 +253,61 @@ class ExperienceContentTest {
         val record = record(StopReason.USER, 3, 1, "")
         assertEquals(1500L, elapsedMs(record.copy(startedAtEpochMs = 1_000, endedAtEpochMs = 2_500)))
         assertEquals(0L, elapsedMs(record.copy(startedAtEpochMs = 5_000, endedAtEpochMs = 1_000)))
+    }
+
+    @Test
+    fun unsavedPointsMustBeConfirmedBeforeReplace() {
+        val saved = sampleClick("每日").copy(note = "直向")
+        val live = LiveSession(
+            type = saved.type,
+            nodes = saved.nodes,
+            params = saved.params,
+            activeName = saved.name
+        )
+        assertTrue(unsavedWork(live, saved) is UnsavedWork.None)
+        assertFalse(mustConfirmReplace(unsavedWork(live, saved), replacesLive = true))
+        val moved = live.copy(nodes = listOf(saved.nodes.single().copy(x = saved.nodes.single().x + 12f)))
+        val edits = unsavedWork(moved, saved)
+        assertTrue(edits is UnsavedWork.Edits && edits.savedName == "每日")
+        assertTrue(mustConfirmReplace(edits, replacesLive = true))
+        assertFalse(mustConfirmReplace(edits, replacesLive = false))
+        val fresh = live.copy(activeName = "")
+        assertTrue(unsavedWork(fresh, saved) is UnsavedWork.NewPoints)
+        assertTrue(unsavedWork(live.copy(nodes = emptyList()), null) is UnsavedWork.None)
+        assertFalse(applyReplacesLive(SessionPlans.ApplyPlan.SAVE_ONLY))
+        assertFalse(applyReplacesLive(SessionPlans.ApplyPlan.SAVE_AND_WAIT))
+        assertTrue(applyReplacesLive(SessionPlans.ApplyPlan.START_SERVICE))
+        assertFalse(loadReplacesLive(SessionPlans.LoadPlan.BLOCKED))
+        assertTrue(loadReplacesLive(SessionPlans.LoadPlan.STAGE_AND_START))
+    }
+
+    @Test
+    fun undoRestoresTheDeletedSchemeAndKeepsANameCollision() {
+        val daily = sampleClick("每日").copy(note = "直向領取", lastUsedAt = 9)
+        val other = sampleClick("其他")
+        val deleted = SchemeLibrary.delete(listOf(daily, other), "每日")
+        assertEquals(listOf("其他"), deleted.map { it.name })
+        val (back, name) = SchemeLibrary.restore(deleted, daily)
+        assertEquals("每日", name)
+        assertEquals(listOf("其他", "每日"), back.map { it.name })
+        assertEquals("直向領取", back.last().note)
+        assertEquals(daily.nodes.single().x, back.last().nodes.single().x)
+        val occupied = deleted + sampleClick("每日")
+        val (both, renamed) = SchemeLibrary.restore(occupied, daily)
+        assertEquals("每日 2", renamed)
+        assertEquals("", both.first { it.name == "每日" }.note)
+        assertEquals("直向領取", both.first { it.name == "每日 2" }.note)
+    }
+
+    @Test
+    fun importKeepsTheExistingSchemeAndRenamesTheIncomingCopy() {
+        val existing = listOf(sampleClick("A").copy(note = "原本"))
+        val incoming = sampleClick("A").copy(note = "新的")
+        val (merged, name) = SchemeLibrary.adding(existing, incoming, null)
+        assertEquals("A 2", name)
+        assertEquals(listOf("A", "A 2"), merged.map { it.name })
+        assertEquals("原本", merged.first().note)
+        assertEquals("新的", merged.last().note)
     }
 
     @Test

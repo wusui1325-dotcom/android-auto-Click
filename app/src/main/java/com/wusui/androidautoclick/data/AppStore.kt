@@ -267,6 +267,29 @@ object AppStore {
         replaceSchemes(SchemeLibrary.delete(schemeList(), name))
     }
 
+    /** Held only so the scheme screen can undo a delete. Not written to disk. */
+    private var undoScheme: Scheme? = null
+
+    fun holdUndo(scheme: Scheme) {
+        undoScheme = scheme
+    }
+
+    fun peekUndo(): Scheme? = undoScheme
+
+    fun takeUndo(): Scheme? = undoScheme.also { undoScheme = null }
+
+    fun discardUndo() {
+        undoScheme = null
+    }
+
+    /** @return the name the scheme was stored under. Empty if it could not be restored. */
+    fun restoreScheme(scheme: Scheme): String {
+        val (next, name) = SchemeLibrary.restore(schemeList(), scheme)
+        if (name.isEmpty()) return ""
+        replaceSchemes(next)
+        return name
+    }
+
     /** Store a new scheme without touching the points currently on screen. */
     fun storeScheme(scheme: Scheme, markUsed: Boolean): String {
         val usedAt = if (markUsed) System.currentTimeMillis() else null

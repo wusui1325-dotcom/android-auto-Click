@@ -88,12 +88,12 @@ fun HomeExperience() {
             name = arg,
             banner = schemeBanner,
             onBanner = { schemeBanner = it },
-            onBack = { page = "main"; schemeBanner = "" },
-            onRenamed = { arg = it },
-            onDeleted = { deleted ->
-                AppStore.deleteScheme(deleted)
-                flash(t(context, R.string.xp_scheme_deleted, deleted), false)
+            onBack = {
+                AppStore.discardUndo()
+                page = "main"
+                schemeBanner = ""
             },
+            onRenamed = { arg = it },
             onFlash = flash,
             startOverlay = startStaged
         )

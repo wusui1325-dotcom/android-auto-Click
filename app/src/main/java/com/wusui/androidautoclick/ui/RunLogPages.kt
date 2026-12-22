@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -13,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wusui.androidautoclick.R
+import com.wusui.androidautoclick.content.UnsavedWork
 import com.wusui.androidautoclick.content.Placement
 import com.wusui.androidautoclick.content.PlayRecord
 import com.wusui.androidautoclick.content.PlaybackFacts
@@ -96,6 +98,8 @@ internal fun RunLogDetailPage(
     val engine by ClickEngine.status.collectAsState()
     var feedback by rememberSaveable(recordId) { mutableStateOf("") }
     var feedbackError by rememberSaveable(recordId) { mutableStateOf(false) }
+    var confirmReplace by remember(recordId) { mutableStateOf(false) }
+    var replaceWork by remember(recordId) { mutableStateOf<UnsavedWork>(UnsavedWork.None) }
 
     PageScaffold(stringResource(R.string.xp_log_detail), onBack) {
         if (record == null) {
@@ -143,6 +147,13 @@ internal fun RunLogDetailPage(
                         ),
                         showArrow = true,
                         onClick = {
+                            if (askBeforeLoad(
+                                perms, overlayRunning, backend == ClickBackend.ROOT,
+                                rootStatus == RootStatus.AUTHORIZED, engine.running, engine.recording
+                            ) { work ->
+                                replaceWork = work
+                                confirmReplace = true
+                            }) return@SettingsRow
                             loadScheme(
                                 context = context,
                                 name = scheme.name,
@@ -166,6 +177,33 @@ internal fun RunLogDetailPage(
                         }
                     )
                 }
+            }
+            if (confirmReplace && scheme != null) {
+                SettingsRow(title = replaceMessage(replaceWork, scheme.name))
+                PaddedAction(stringResource(R.string.xp_replace_go)) {
+                    confirmReplace = false
+                    loadScheme(
+                        context = context,
+                        name = scheme.name,
+                        perms = perms,
+                        overlayRunning = overlayRunning,
+                        rootMode = backend == ClickBackend.ROOT,
+                        rootAuthorized = rootStatus == RootStatus.AUTHORIZED,
+                        playing = engine.running,
+                        recording = engine.recording,
+                        startOverlay = startOverlay,
+                        onStay = { text, error ->
+                            feedback = text
+                            feedbackError = error
+                        },
+                        onLeave = { text, error ->
+                            val outside = outsideSentence(context, scheme.nodes)
+                            val combined = if (!error && outside.isNotBlank()) "$text $outside" else text
+                            onFlash(combined, error)
+                        }
+                    )
+                }
+                PaddedAction(stringResource(R.string.cancel)) { confirmReplace = false }
             }
             if (feedback.isNotBlank()) {
                 SettingsRow(

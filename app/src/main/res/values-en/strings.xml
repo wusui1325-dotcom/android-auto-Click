@@ -377,5 +377,13 @@
     <string name="xp_fix_root_go">Grant Root</string>
     <string name="xp_prep_status">The rows below are status only. The button above opens the one that is still off.</string>
     <string name="xp_search_count">%1$d of %2$d</string>
+    <string name="xp_replace_new">%1$d points on screen are not saved. Switching to “%2$s” clears them.</string>
+    <string name="xp_replace_edit">“%1$s” has unsaved edits (%2$d points). Switching to “%3$s” clears those edits.</string>
+    <string name="xp_replace_go">Switch anyway</string>
+    <string name="xp_undo_title">Deleted “%1$s”</string>
+    <string name="xp_undo_body">Undo puts this scheme back, with its points, timing, and note. Going back drops the undo.</string>
+    <string name="xp_undo">Undo</string>
+    <string name="xp_undo_done">Restored “%1$s”</string>
+    <string name="xp_undo_renamed">That name was taken, so it was restored as “%1$s”</string>
 </resources>
 

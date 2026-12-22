@@ -46,8 +46,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wusui.androidautoclick.R
+import com.wusui.androidautoclick.content.LiveSession
 import com.wusui.androidautoclick.content.PlaybackFacts
 import com.wusui.androidautoclick.content.Placement
+import com.wusui.androidautoclick.content.UnsavedWork
+import com.wusui.androidautoclick.content.unsavedWork
+import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.content.SpanWords
 import com.wusui.androidautoclick.content.StarterRecipes
 import com.wusui.androidautoclick.content.WhenFact
@@ -307,6 +311,26 @@ internal fun stopReasonText(view: PlaybackFacts.View): String = when (view.kind)
 @Composable
 internal fun elapsedLabel(ms: Long): String =
     if (ms < 1_000L) stringResource(R.string.xp_log_under_second) else spanLabel(ms)
+
+internal fun currentUnsaved(): UnsavedWork {
+    val active = AppStore.activeSchemeName.value
+    return unsavedWork(
+        LiveSession(
+            type = AppStore.sessionType.value,
+            nodes = AppStore.nodes.value,
+            params = AppStore.params.value,
+            activeName = active
+        ),
+        AppStore.schemes.value[active]
+    )
+}
+
+@Composable
+internal fun replaceMessage(work: UnsavedWork, incoming: String): String = when (work) {
+    UnsavedWork.None -> ""
+    is UnsavedWork.NewPoints -> stringResource(R.string.xp_replace_new, work.count, incoming)
+    is UnsavedWork.Edits -> stringResource(R.string.xp_replace_edit, work.savedName, work.count, incoming)
+}
 
 internal fun t(context: Context, id: Int, vararg args: Any): String =
     if (args.isEmpty()) LocaleHelper.str(context, id) else LocaleHelper.str(context, id, *args)

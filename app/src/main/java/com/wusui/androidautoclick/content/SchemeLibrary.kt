@@ -116,6 +116,16 @@ object SchemeLibrary {
 
     fun delete(schemes: List<Scheme>, name: String): List<Scheme> = schemes.filterNot { it.name == name }
 
+    /**
+     * Put a deleted scheme back. The original name is reused when it is free;
+     * otherwise the copy is stored under a new name and the occupant stays.
+     */
+    fun restore(schemes: List<Scheme>, scheme: Scheme): Pair<List<Scheme>, String> {
+        if (scheme.name.isBlank()) return schemes to ""
+        if (schemes.none { it.name == scheme.name }) return (schemes + scheme) to scheme.name
+        return adding(schemes, scheme, scheme.lastUsedAt.takeIf { it > 0L })
+    }
+
     fun sortedForDisplay(schemes: Collection<Scheme>): List<Scheme> =
         schemes.sortedWith(compareByDescending<Scheme> { it.lastUsedAt }.thenBy { it.name })
 

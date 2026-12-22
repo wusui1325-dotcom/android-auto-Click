@@ -377,5 +377,13 @@
     <string name="xp_fix_root_go">去授權 Root</string>
     <string name="xp_prep_status">下面是目前狀態。缺的那一項，用上面那一顆按鈕去開。</string>
     <string name="xp_search_count">找到 %1$d 份，清單共 %2$d 份</string>
+    <string name="xp_replace_new">畫面上有 %1$d 個點還沒保存。換成「%2$s」會清掉這些點。</string>
+    <string name="xp_replace_edit">「%1$s」有還沒保存的修改（%2$d 個點）。換成「%3$s」會清掉這些修改。</string>
+    <string name="xp_replace_go">仍然換成</string>
+    <string name="xp_undo_title">已刪除「%1$s」</string>
+    <string name="xp_undo_body">復原會把這份方案放回方案庫，點、節奏和備註都在。按返回就不會留下復原。</string>
+    <string name="xp_undo">復原</string>
+    <string name="xp_undo_done">已復原「%1$s」</string>
+    <string name="xp_undo_renamed">原名稱被占用，已復原成「%1$s」</string>
 </resources>
 

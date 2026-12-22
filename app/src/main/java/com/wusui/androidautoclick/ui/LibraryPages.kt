@@ -26,6 +26,10 @@ import com.wusui.androidautoclick.content.Placement
 import com.wusui.androidautoclick.content.SchemeCodec
 import com.wusui.androidautoclick.content.SchemeLibrary
 import com.wusui.androidautoclick.content.SessionPlans
+import com.wusui.androidautoclick.content.UnsavedWork
+import com.wusui.androidautoclick.content.applyReplacesLive
+import com.wusui.androidautoclick.content.loadReplacesLive
+import com.wusui.androidautoclick.content.mustConfirmReplace
 import com.wusui.androidautoclick.content.StarterRecipes
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickBackend
@@ -63,6 +67,8 @@ internal fun RecipePage(
     var feedback by remember { mutableStateOf("") }
     var feedbackError by remember { mutableStateOf(false) }
     var applied by remember { mutableStateOf(false) }
+    var pendingSaveOnly by remember { mutableStateOf<Boolean?>(null) }
+    var pendingWork by remember { mutableStateOf<UnsavedWork>(UnsavedWork.None) }
 
     PageScaffold(
         title = if (id == null) stringResource(R.string.xp_section_recipes) else stringResource(recipeTitleRes(id)),
@@ -102,6 +108,10 @@ internal fun RecipePage(
         SettingsCard {
             PaddedAction(stringResource(R.string.xp_recipe_apply)) {
                 if (applied) return@PaddedAction
+                if (askBeforeReplace(saveOnly = false, perms, overlayRunning, backend == ClickBackend.ROOT, rootStatus == RootStatus.AUTHORIZED, engine.running, engine.recording) { work ->
+                    pendingSaveOnly = false
+                    pendingWork = work
+                }) return@PaddedAction
                 val wrote = applyDraft(
                     context = context,
                     draft = draft,
@@ -141,6 +151,35 @@ internal fun RecipePage(
                     onLeave = onFlash
                 )
                 if (wrote) applied = true
+            }
+        }
+        val waiting = pendingSaveOnly
+        if (waiting != null) {
+            Spacer(Modifier.height(12.dp))
+            SettingsCard {
+                SettingsRow(title = replaceMessage(pendingWork, stringResource(recipeTitleRes(id))))
+                PaddedAction(stringResource(R.string.xp_replace_go)) {
+                    pendingSaveOnly = null
+                    val wrote = applyDraft(
+                        context = context,
+                        draft = draft,
+                        saveOnly = waiting,
+                        perms = perms,
+                        overlayRunning = overlayRunning,
+                        rootMode = backend == ClickBackend.ROOT,
+                        rootAuthorized = rootStatus == RootStatus.AUTHORIZED,
+                        playing = engine.running,
+                        recording = engine.recording,
+                        startOverlay = startOverlay,
+                        onStay = { text, error ->
+                            feedback = text
+                            feedbackError = error
+                        },
+                        onLeave = onFlash
+                    )
+                    if (wrote) applied = true
+                }
+                PaddedAction(stringResource(R.string.cancel)) { pendingSaveOnly = null }
             }
         }
         if (feedback.isNotBlank()) {
@@ -220,6 +259,26 @@ private fun applyDraft(
     }
 }
 
+private fun askBeforeReplace(
+    saveOnly: Boolean,
+    perms: PermSnapshot,
+    overlayRunning: Boolean,
+    rootMode: Boolean,
+    rootAuthorized: Boolean,
+    playing: Boolean,
+    recording: Boolean,
+    onAsk: (UnsavedWork) -> Unit
+): Boolean {
+    val gate = SessionPlans.gate(
+        playing, recording, perms.overlay, rootMode, perms.accessibility, rootAuthorized
+    )
+    val plan = SessionPlans.decideApply(saveOnly, gate, overlayRunning).plan
+    val work = currentUnsaved()
+    if (!mustConfirmReplace(work, applyReplacesLive(plan))) return false
+    onAsk(work)
+    return true
+}
+
 private fun StarterRecipes.Draft.toScheme(name: String) = Scheme(name, type, nodes, params)
 
 private fun blockedText(context: Context, gate: SessionPlans.Gate): String = when (gate) {
@@ -244,7 +303,6 @@ internal fun SchemePage(
     onBanner: (String) -> Unit,
     onBack: () -> Unit,
     onRenamed: (String) -> Unit,
-    onDeleted: (String) -> Unit,
     onFlash: (String, Boolean) -> Unit,
     startOverlay: () -> Unit
 ) {
@@ -260,10 +318,13 @@ internal fun SchemePage(
     var nameText by androidx.compose.runtime.saveable.rememberSaveable(name) { mutableStateOf(name) }
     var noteText by androidx.compose.runtime.saveable.rememberSaveable(name) { mutableStateOf(scheme?.note.orEmpty()) }
     var confirmDelete by remember(name) { mutableStateOf(false) }
+    var confirmReplace by remember(name) { mutableStateOf(false) }
+    var replaceWork by remember(name) { mutableStateOf<UnsavedWork>(UnsavedWork.None) }
     var feedback by remember(name) { mutableStateOf("") }
     var feedbackError by remember(name) { mutableStateOf(false) }
+    val heldUndo = AppStore.peekUndo()?.takeIf { it.name == name && scheme == null }
 
-    PageScaffold(title = scheme?.name ?: stringResource(R.string.xp_section_library), onBack = onBack) {
+    PageScaffold(title = scheme?.name ?: heldUndo?.name ?: stringResource(R.string.xp_section_library), onBack = onBack) {
         if (banner.isNotBlank()) {
             SettingsCard {
                 SettingsRow(title = banner, trailing = stringResource(R.string.xp_dismiss), showArrow = true) {
@@ -273,8 +334,42 @@ internal fun SchemePage(
             Spacer(Modifier.height(12.dp))
         }
         if (scheme == null) {
-            SettingsCard {
-                SettingsRow(title = stringResource(R.string.xp_scheme_missing, name))
+            if (heldUndo != null) {
+                SettingsCard {
+                    SettingsRow(
+                        title = stringResource(R.string.xp_undo_title, heldUndo.name),
+                        subtitle = stringResource(R.string.xp_undo_body)
+                    )
+                    PaddedAction(stringResource(R.string.xp_undo)) {
+                        val snapshot = AppStore.peekUndo() ?: return@PaddedAction
+                        val restored = AppStore.restoreScheme(snapshot)
+                        if (restored.isEmpty()) {
+                            feedback = t(context, R.string.xp_could_not_save)
+                            feedbackError = true
+                            return@PaddedAction
+                        }
+                        AppStore.takeUndo()
+                        val message = if (restored == snapshot.name) {
+                            t(context, R.string.xp_undo_done, restored)
+                        } else {
+                            t(context, R.string.xp_undo_renamed, restored)
+                        }
+                        feedback = message
+                        feedbackError = false
+                        onBanner(message)
+                        if (restored != name) onRenamed(restored)
+                    }
+                }
+            } else {
+                SettingsCard {
+                    SettingsRow(title = stringResource(R.string.xp_scheme_missing, name))
+                }
+            }
+            if (feedback.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                SettingsCard {
+                    SettingsRow(title = feedback, titleColor = if (feedbackError) AppColors.danger else null)
+                }
             }
             return@PageScaffold
         }
@@ -376,6 +471,13 @@ internal fun SchemePage(
                 subtitle = stringResource(R.string.xp_scheme_meta, stringResource(scheme.type.labelRes()), scheme.nodes.size),
                 showArrow = true
             ) {
+                if (askBeforeLoad(
+                    perms, overlayRunning, backend == ClickBackend.ROOT,
+                    rootStatus == RootStatus.AUTHORIZED, engine.running, engine.recording
+                ) { work ->
+                    replaceWork = work
+                    confirmReplace = true
+                }) return@SettingsRow
                 loadScheme(
                     context, name, perms, overlayRunning,
                     rootMode = backend == ClickBackend.ROOT,
@@ -410,8 +512,36 @@ internal fun SchemePage(
                     title = stringResource(R.string.xp_scheme_delete_confirm, scheme.name),
                     titleColor = AppColors.danger
                 )
-                PaddedAction(stringResource(R.string.xp_scheme_delete_yes), danger = true) { onDeleted(scheme.name) }
+                PaddedAction(stringResource(R.string.xp_scheme_delete_yes), danger = true) {
+                    val snapshot = scheme
+                    AppStore.deleteScheme(snapshot.name)
+                    AppStore.holdUndo(snapshot)
+                    confirmDelete = false
+                }
                 PaddedAction(stringResource(R.string.cancel)) { confirmDelete = false }
+            }
+        }
+        if (confirmReplace) {
+            Spacer(Modifier.height(12.dp))
+            SettingsCard {
+                SettingsRow(title = replaceMessage(replaceWork, scheme.name))
+                PaddedAction(stringResource(R.string.xp_replace_go)) {
+                    confirmReplace = false
+                    loadScheme(
+                        context, name, perms, overlayRunning,
+                        rootMode = backend == ClickBackend.ROOT,
+                        rootAuthorized = rootStatus == RootStatus.AUTHORIZED,
+                        playing = engine.running,
+                        recording = engine.recording,
+                        startOverlay = startOverlay,
+                        onStay = { text, error ->
+                            feedback = text
+                            feedbackError = error
+                        },
+                        onLeave = onFlash
+                    )
+                }
+                PaddedAction(stringResource(R.string.cancel)) { confirmReplace = false }
             }
         }
         if (feedback.isNotBlank()) {
@@ -421,6 +551,25 @@ internal fun SchemePage(
             }
         }
     }
+}
+
+internal fun askBeforeLoad(
+    perms: PermSnapshot,
+    overlayRunning: Boolean,
+    rootMode: Boolean,
+    rootAuthorized: Boolean,
+    playing: Boolean,
+    recording: Boolean,
+    onAsk: (UnsavedWork) -> Unit
+): Boolean {
+    val gate = SessionPlans.gate(
+        playing, recording, perms.overlay, rootMode, perms.accessibility, rootAuthorized
+    )
+    val plan = SessionPlans.decideLoad(gate, overlayRunning)
+    val work = currentUnsaved()
+    if (!mustConfirmReplace(work, loadReplacesLive(plan))) return false
+    onAsk(work)
+    return true
 }
 
 internal fun loadScheme(
@@ -563,7 +712,13 @@ private fun importProblemText(problem: SchemeCodec.Problem): String = when (prob
 
 private fun importDoneText(context: Context, ok: SchemeCodec.Import.Ok): String {
     val parts = mutableListOf(t(context, R.string.xp_import_done, ok.schemes.size))
-    if (ok.renamed.isNotEmpty()) parts += t(context, R.string.xp_import_renamed_h, ok.renamed.size)
+    if (ok.renamed.isNotEmpty()) {
+        parts += t(context, R.string.xp_import_renamed_h, ok.renamed.size)
+        ok.renamed.take(6).forEach { (from, to) ->
+            parts += t(context, R.string.xp_import_arrow, from, to)
+        }
+        if (ok.renamed.size > 6) parts += t(context, R.string.xp_import_more, ok.renamed.size - 6)
+    }
     if (ok.skipped > 0) parts += t(context, R.string.xp_import_skipped, ok.skipped)
     return parts.joinToString(" ")
 }
