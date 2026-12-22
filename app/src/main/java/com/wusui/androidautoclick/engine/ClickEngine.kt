@@ -66,6 +66,21 @@ object ClickEngine {
     private var targetUnverifiedSaid = false
     private var lastNotifiedStatus = ""
     private var pendingDecision: PlaybackPlan.Decision.Run? = null
+    /** True only while a full start() loop is playing. Step injects one point. */
+    private var loopPlayback = false
+
+    private val stepRun = StepPlayback(
+        schedule = { delayMs, action ->
+            val gen = generation
+            val run = Runnable {
+                if (gen != generation) return@Runnable
+                action()
+            }
+            if (delayMs <= 0L) main.post(run) else main.postDelayed(run, delayMs)
+        },
+        cancelScheduled = { main.removeCallbacksAndMessages(null) },
+        inject = { index, onDone -> playSteppedItem(index, onDone) }
+    )
 
     private fun useRootBackend(): Boolean =
         AppStore.clickBackend.value == ClickBackend.ROOT
@@ -115,6 +130,8 @@ object ClickEngine {
         targetUnverifiedSaid = false
         lastNotifiedStatus = ""
         pendingDecision = null
+        loopPlayback = true
+        stepRun.reset()
         ForegroundMonitor.clear()
         startElapsed = SystemClock.elapsedRealtime()
         startWallMs = System.currentTimeMillis()
@@ -215,6 +232,8 @@ object ClickEngine {
         val resolved = PlaybackFacts.resolveStopReason(reason, snap.lastError)
         generation++
         countdown.cancel()
+        loopPlayback = false
+        stepRun.reset()
         dispatcher.reset()
         RootClickBackend.resetQueue()
         main.removeCallbacksAndMessages(null)
@@ -257,6 +276,114 @@ object ClickEngine {
             }
         }
         refreshStatusNotification()
+    }
+
+    /**
+     * Inject only the next play-list point, then pause. Does not start the
+     * full loop. After the last point, injects nothing and reports finished.
+     */
+    fun step(fromOverlay: Boolean = false): StepPlayback.Result {
+        if (loopPlayback && _status.value.running) return StepPlayback.Result.BUSY
+        if (stepRun.busy) return StepPlayback.Result.BUSY
+        if (_status.value.recording) {
+            setError(msg(R.string.err_stop_recording))
+            return StepPlayback.Result.BUSY
+        }
+        val root = useRootBackend()
+        if (!root) {
+            if (ClickAccessibilityService.instance == null) {
+                setError(msg(R.string.err_need_a11y))
+                return StepPlayback.Result.BUSY
+            }
+        } else if (RootClickBackend.status.value == RootStatus.NOT_DETECTED && !RootClickBackend.isReady()) {
+            setError(msg(R.string.err_root_missing))
+            return StepPlayback.Result.BUSY
+        } else if (RootClickBackend.status.value == RootStatus.DENIED && !RootClickBackend.isReady()) {
+            setError(msg(R.string.err_root_denied))
+            return StepPlayback.Result.BUSY
+        }
+        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        if (items.isEmpty()) {
+            setError(msg(R.string.err_no_points))
+            return StepPlayback.Result.EMPTY
+        }
+        val outsideAtStart = firstOutsidePoint()
+        if (outsideAtStart != null) {
+            setError(offscreenMessage(outsideAtStart))
+            return StepPlayback.Result.BUSY
+        }
+        if (stepRun.nextIndex >= items.size) {
+            _status.update {
+                it.copy(running = false, message = msg(R.string.status_list_finished), lastError = "")
+            }
+            refreshStatusNotification()
+            return StepPlayback.Result.FINISHED
+        }
+        val item = items[stepRun.nextIndex]
+        val delay = StepPlayback.delayBeforeInject(
+            intervalToNextMs = item.node.intervalToNextMs,
+            fromOverlay = fromOverlay,
+            firstPoint = stepRun.nextIndex == 0
+        )
+        generation++
+        val gen = generation
+        loopPlayback = false
+        consecutiveFails = 0
+        heldClickDone = 0
+        dispatcher.reset()
+        RootClickBackend.resetQueue()
+        startElapsed = SystemClock.elapsedRealtime()
+        playbackPointTotal = items.size
+        playbackPointIndex = stepRun.nextIndex + 1
+        _status.value = EngineStatus(
+            running = true,
+            message = msg(R.string.status_running),
+            lastError = "",
+            totalActions = _status.value.totalActions
+        )
+        refreshStatusNotification()
+
+        fun armStep() {
+            if (gen != generation || !_status.value.running) return
+            val latest = PlaybackPlan.build(AppStore.orderedNodes())
+            if (latest.isEmpty()) {
+                stop(); return
+            }
+            val result = stepRun.step(latest.size, delay)
+            if (result == StepPlayback.Result.FINISHED) {
+                pauseAfterStep(finished = true)
+            }
+        }
+
+        if (root && !RootClickBackend.isReady()) {
+            val ctx = AppStore.appContext
+            if (ctx == null) {
+                setError(msg(R.string.err_need_root))
+                stop()
+                return StepPlayback.Result.BUSY
+            }
+            Thread({
+                val st = RootClickBackend.ensureReadyBlocking(ctx)
+                main.post {
+                    if (gen != generation || !_status.value.running) return@post
+                    when (st) {
+                        RootStatus.AUTHORIZED -> armStep()
+                        RootStatus.NOT_DETECTED -> {
+                            setError(msg(R.string.err_root_missing)); stop()
+                        }
+                        RootStatus.DENIED -> {
+                            setError(msg(R.string.err_root_denied)); stop()
+                        }
+                        RootStatus.NEED_GRANT -> {
+                            setError(msg(R.string.err_need_root)); stop()
+                        }
+                    }
+                }
+            }, "root-click-step").start()
+            return StepPlayback.Result.SCHEDULED
+        }
+        armStep()
+        return StepPlayback.Result.SCHEDULED
     }
 
     fun toggle(fromOverlay: Boolean = false): Boolean =
@@ -320,14 +447,19 @@ object ClickEngine {
         if (transition.cancelPending) {
             generation++
             countdown.cancel()
+            stepRun.stop()
             main.removeCallbacksAndMessages(null)
             dispatcher.reset()
             RootClickBackend.resetQueue()
+            if (!loopPlayback && _status.value.running) {
+                pauseAfterStep(finished = false)
+            }
         }
         if (transition.resumePlayback) {
             val gen = generation
             main.post {
                 if (gen != generation || !_status.value.running || !screenInteractive) return@post
+                if (!loopPlayback) return@post
                 if (_status.value.countingDown) {
                     launchCountdown(gen, _status.value.countdownSec.coerceAtLeast(1))
                 } else {
@@ -366,8 +498,117 @@ object ClickEngine {
     private fun stillCurrent(gen: Int): Boolean =
         RunControl.callbackStillCurrent(gen, generation, _status.value.running && screenInteractive)
 
+    private fun pauseAfterStep(finished: Boolean) {
+        loopPlayback = false
+        consecutiveFails = 0
+        playbackPointIndex = null
+        playbackPointTotal = 0
+        _status.update {
+            it.copy(
+                running = false,
+                countingDown = false,
+                countdownSec = 0,
+                banner = "",
+                message = if (finished) msg(R.string.status_list_finished) else msg(R.string.status_stopped),
+                lastError = ""
+            )
+        }
+        refreshStatusNotification()
+    }
+
+    private var stepResumeIndex: Int? = null
+    private var stepResumeDone: (() -> Unit)? = null
+
+    private fun playSteppedItem(index: Int, onDone: () -> Unit) {
+        val gen = generation
+        stepResumeIndex = index
+        stepResumeDone = onDone
+        if (gen != generation || !_status.value.running || loopPlayback || !screenInteractive) return
+        val root = useRootBackend()
+        if (root) {
+            if (!RootClickBackend.isReady()) {
+                setError(msg(R.string.err_root_disconnected)); stop(); return
+            }
+        } else if (ClickAccessibilityService.instance == null) {
+            setError(msg(R.string.err_a11y_disconnected)); stop(); return
+        }
+        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        if (index !in items.indices) {
+            stepRun.stop()
+            pauseAfterStep(finished = true)
+            return
+        }
+        val item = items[index]
+        val outsideNow = firstOutsideForItem(item)
+        if (outsideNow != null) {
+            setError(offscreenMessage(outsideNow))
+            stop()
+            return
+        }
+        val params = AppStore.params.value
+        playbackPointIndex = index + 1
+        playbackPointTotal = items.size
+        _status.update {
+            it.copy(
+                currentOrder = item.node.order,
+                cycleIndex = 0,
+                message = msg(R.string.status_cycle_order, 1, item.node.order)
+            )
+        }
+        refreshStatusNotification()
+        fun finishPoint() {
+            if (gen != generation) return
+            onDone()
+            pauseAfterStep(finished = false)
+        }
+        when (item.action) {
+            PlaybackPlan.Action.SWIPE -> {
+                val end = item.end
+                if (end == null) {
+                    finishPoint()
+                } else {
+                    if (holdIfTargetBlocks(gen, clicksDone = 0)) return
+                    val (x1, y1) = jitter(item.node.x, item.node.y, params)
+                    val (x2, y2) = jitter(end.x, end.y, params)
+                    injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
+                        if (!stillCurrent(gen)) return@injectSwipe
+                        if (!applyOutcome(outcome, bump = true)) return@injectSwipe
+                        finishPoint()
+                    }
+                }
+            }
+            PlaybackPlan.Action.SKIP -> finishPoint()
+            PlaybackPlan.Action.CLICKS -> {
+                val resumeDone = heldClickDone
+                heldClickDone = 0
+                runStepClicks(gen, item.node, params, resumeDone, ::finishPoint)
+            }
+        }
+    }
+
+    private fun runStepClicks(
+        gen: Int,
+        node: TouchNode,
+        params: GlobalParams,
+        done: Int,
+        onDone: () -> Unit
+    ) {
+        if (!stillCurrent(gen) || loopPlayback) return
+        if (done >= RepeatCount.resolve(node.clickCount)) {
+            onDone()
+            return
+        }
+        if (holdIfTargetBlocks(gen, clicksDone = done)) return
+        val (x, y) = jitter(node.x, node.y, params)
+        injectClick(x, y, node.tapDurationMs.coerceAtLeast(1L)) { outcome ->
+            if (!stillCurrent(gen)) return@injectClick
+            if (!applyOutcome(outcome, bump = true)) return@injectClick
+            runStepClicks(gen, node, params, done + 1, onDone)
+        }
+    }
+
     private fun tick(gen: Int) {
-        if (!stillCurrent(gen)) return
+        if (!stillCurrent(gen) || !loopPlayback) return
         val root = useRootBackend()
         if (root) {
             if (!RootClickBackend.isReady()) {
@@ -783,7 +1024,16 @@ object ClickEngine {
         } else {
             TargetWait.WAIT_MS
         }
-        main.postDelayed({ if (stillCurrent(gen)) tick(gen) }, wait.coerceAtLeast(1L))
+        main.postDelayed({
+            if (!stillCurrent(gen)) return@postDelayed
+            if (loopPlayback) {
+                tick(gen)
+            } else {
+                val index = stepResumeIndex
+                val done = stepResumeDone
+                if (index != null && done != null) playSteppedItem(index, done)
+            }
+        }, wait.coerceAtLeast(1L))
     }
 
     private fun showWaiting(target: TargetApp?) {
