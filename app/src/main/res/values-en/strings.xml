@@ -247,6 +247,12 @@
     <string name="status_paused">Paused</string>
     
 <string name="status_stopped">Stopped</string>
+    <string name="status_stop_reason_user">You pressed stop</string>
+    <string name="status_stop_reason_list">List finished</string>
+    <string name="status_stop_reason_time">Stop-after time elapsed</string>
+    <string name="status_stop_reason_repeat">Repeat count finished</string>
+    <string name="status_stop_summary">Stopped: %1$d clicks injected (%2$s)</string>
+    <string name="status_stop_summary_unknown">Stopped: %1$d clicks injected</string>
     <string name="status_list_finished">List finished</string>
     
 <string name="err_stop_recording">Stop recording first</string>

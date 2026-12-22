@@ -263,7 +263,7 @@ object ClickEngine {
                 nextOrder = 0,
                 remainingPoints = 0,
                 banner = "",
-                message = if (was) msg(R.string.status_stopped) else it.message
+                message = if (was) formatStopSummary(snap.totalActions, resolved) else it.message
             )
         }
         if (was) {
@@ -440,6 +440,29 @@ object ClickEngine {
         if (_status.value.running) {
             stop(); false
         } else start(fromOverlay)
+
+    private fun formatStopSummary(clicks: Int, reason: StopReason): String {
+        val ctx = AppStore.appContext ?: return msg(R.string.status_stopped)
+        val summaryReason = when (reason) {
+            StopReason.USER -> com.wusui.androidautoclick.engine.StopReason.USER
+            StopReason.TIME_LIMIT -> com.wusui.androidautoclick.engine.StopReason.STOP_AFTER
+            StopReason.CYCLE_LIMIT -> com.wusui.androidautoclick.engine.StopReason.whenCyclesComplete(
+                AppStore.params.value.cycleCount
+            )
+            StopReason.ERROR, StopReason.EMPTY ->
+                com.wusui.androidautoclick.engine.StopReason.UNKNOWN
+        }
+        val labels = RunStopLabels(
+            user = LocaleHelper.str(ctx, R.string.status_stop_reason_user),
+            listFinished = LocaleHelper.str(ctx, R.string.status_stop_reason_list),
+            stopAfter = LocaleHelper.str(ctx, R.string.status_stop_reason_time),
+            repeatFinished = LocaleHelper.str(ctx, R.string.status_stop_reason_repeat),
+            withReason = LocaleHelper.str(ctx, R.string.status_stop_summary),
+            withoutReason = LocaleHelper.str(ctx, R.string.status_stop_summary_unknown)
+        )
+        val text = RunStopSummaryFormatter.format(RunStopSummary(clicks, summaryReason), labels)
+        return text.ifBlank { msg(R.string.status_stopped) }
+    }
 
     fun clearError() {
         _status.update { it.copy(lastError = "") }

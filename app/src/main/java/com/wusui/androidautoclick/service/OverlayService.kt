@@ -158,6 +158,8 @@ class OverlayService : Service() {
     private var lastToastedError = ""
     /** Tail of a volume-down press delivered to a focused popup. */
     private var popupVolumeCaptured = false
+    private var lastEngineRunning = false
+    private var lastToastedStopSummary = ""
     private var displayManager: DisplayManager? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var releasing = false
@@ -228,6 +230,7 @@ class OverlayService : Service() {
                     refreshStatusLine()
                     syncKeepScreenOn()
                     toastEngineError()
+                    toastRunStopSummary()
                 }
         }
         scope?.launch {
@@ -2531,6 +2534,20 @@ class OverlayService : Service() {
             toast(err)
         }
         if (err.isBlank()) lastToastedError = ""
+    }
+
+    /** One toast on the existing overlay toast when a run ends. */
+    private fun toastRunStopSummary() {
+        val st = ClickEngine.status.value
+        if (lastEngineRunning && !st.running) {
+            val summary = st.message
+            if (summary.isNotBlank() && summary != lastToastedStopSummary) {
+                lastToastedStopSummary = summary
+                toast(summary)
+            }
+        }
+        if (st.running) lastToastedStopSummary = ""
+        lastEngineRunning = st.running
     }
 
     private fun finishMarkerGesture() {

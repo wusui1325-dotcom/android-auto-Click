@@ -247,6 +247,12 @@
     <string name="status_paused">已暂停</string>
     
 <string name="status_stopped">已停止</string>
+    <string name="status_stop_reason_user">用户按下停止</string>
+    <string name="status_stop_reason_list">列表已播完</string>
+    <string name="status_stop_reason_time">已到停止时间</string>
+    <string name="status_stop_reason_repeat">循环次数已完成</string>
+    <string name="status_stop_summary">已停止：注入 %1$d 次点击（%2$s）</string>
+    <string name="status_stop_summary_unknown">已停止：注入 %1$d 次点击</string>
     <string name="status_list_finished">列表已播完</string>
     
 <string name="err_stop_recording">请先停止录制</string>
