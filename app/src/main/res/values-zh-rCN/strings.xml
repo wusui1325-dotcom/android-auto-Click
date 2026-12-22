@@ -109,6 +109,8 @@
 <string name="action_start">开始</string>
     
 <string name="action_stop">停止</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_resume">继续</string>
     <string name="action_step">下一步</string>
     <string name="action_find_bar">找回浮标</string>
     
@@ -226,6 +228,7 @@
 <string name="notif_executed">已执行 %1$d</string>
     
 <string name="status_running">执行中</string>
+    <string name="status_paused">已暂停</string>
     
 <string name="status_stopped">已停止</string>
     <string name="status_list_finished">列表已播完</string>

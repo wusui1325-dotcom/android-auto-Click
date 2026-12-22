@@ -788,7 +788,7 @@ class OverlayService : Service() {
 
     private fun barStructureKey(): String {
         val st = ClickEngine.status.value
-        return "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
+        return "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.paused}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
     }
 
     private fun rebuildBarIfNeeded() {
@@ -800,8 +800,8 @@ class OverlayService : Service() {
         // Animate only structure changes (expand / orientation / size), not play/record glyph flips
         val old = lastBarKey.split("|")
         val neu = key.split("|")
-        val structural = old.size >= 7 && neu.size >= 7 &&
-            (old[0] != neu[0] || old[5] != neu[5] || old[6] != neu[6])
+        val structural = old.size >= 8 && neu.size >= 8 &&
+            (old[0] != neu[0] || old[6] != neu[6] || old[7] != neu[7])
         rebuildBar(animated = structural && lastBarKey.isNotEmpty())
     }
 
@@ -990,6 +990,17 @@ class OverlayService : Service() {
                 else -> toastEngineError()
             }
             rebuildBar(animated = false)
+        }
+
+        if (st.running) {
+            iconBtn(
+                if (st.paused) FlatIconView.Kind.PLAY else FlatIconView.Kind.PAUSE,
+                if (st.paused) s(R.string.action_resume) else s(R.string.action_pause)
+            ) {
+                ClickEngine.togglePause()
+                toastEngineError()
+                rebuildBar(animated = false)
+            }
         }
 
         if (expanded) {
@@ -1212,6 +1223,7 @@ class OverlayService : Service() {
     private fun statusLabel(st: EngineStatus): String {
         if (!st.running) return ""
         if (st.banner.isNotBlank()) return st.banner
+        if (st.paused) return s(R.string.status_paused)
         return when {
             st.countingDown && st.countdownSec > 0 -> s(R.string.status_countdown, st.countdownSec)
             st.nextOrder > 0 && st.remainingPoints > 0 ->

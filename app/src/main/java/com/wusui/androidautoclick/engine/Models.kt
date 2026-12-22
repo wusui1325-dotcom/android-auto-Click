@@ -93,6 +93,7 @@ data class Scheme(
 
 data class EngineStatus(
     val running: Boolean = false,
+    val paused: Boolean = false,
     val recording: Boolean = false,
     val totalActions: Int = 0,
     val currentOrder: Int = 0,

@@ -66,6 +66,8 @@ object ClickEngine {
     private var targetUnverifiedSaid = false
     private var lastNotifiedStatus = ""
     private var pendingDecision: PlaybackPlan.Decision.Run? = null
+    private val pauseGate = RunPauseController()
+    private var pausedContinuation: (() -> Unit)? = null
     /** True only while a full start() loop is playing. Step injects one point. */
     private var loopPlayback = false
 
@@ -130,6 +132,8 @@ object ClickEngine {
         targetUnverifiedSaid = false
         lastNotifiedStatus = ""
         pendingDecision = null
+        pausedContinuation = null
+        pauseGate.beginRun()
         loopPlayback = true
         stepRun.reset()
         ForegroundMonitor.clear()
@@ -143,6 +147,7 @@ object ClickEngine {
         val showCountdownNow = !deferForRoot && seconds > 0
         _status.value = EngineStatus(
             running = true,
+            paused = false,
             countingDown = showCountdownNow,
             countdownSec = if (showCountdownNow) seconds else 0,
             message = if (showCountdownNow) msg(R.string.status_countdown, seconds) else msg(R.string.status_running),
@@ -192,6 +197,7 @@ object ClickEngine {
             seconds = seconds,
             onTick = { left ->
                 if (gen != generation || !_status.value.running) return@start
+                if (holdIfPaused { launchCountdown(gen, left) }) return@start
                 val text = msg(R.string.status_countdown, left)
                 _status.update {
                     it.copy(
@@ -205,6 +211,7 @@ object ClickEngine {
             },
             onFire = {
                 if (gen != generation || !_status.value.running) return@start
+                if (holdIfPaused { beginPlayback(gen) }) return@start
                 beginPlayback(gen)
             }
         )
@@ -242,12 +249,15 @@ object ClickEngine {
         targetUnverifiedSaid = false
         lastNotifiedStatus = ""
         pendingDecision = null
+        pausedContinuation = null
+        pauseGate.stop()
         playbackPointIndex = null
         playbackPointTotal = 0
         ForegroundMonitor.clear()
         _status.update {
             it.copy(
                 running = false,
+                paused = false,
                 countingDown = false,
                 countdownSec = 0,
                 nextOrder = 0,
@@ -330,6 +340,8 @@ object ClickEngine {
         loopPlayback = false
         consecutiveFails = 0
         heldClickDone = 0
+        pausedContinuation = null
+        pauseGate.beginRun()
         dispatcher.reset()
         RootClickBackend.resetQueue()
         startElapsed = SystemClock.elapsedRealtime()
@@ -337,6 +349,7 @@ object ClickEngine {
         playbackPointIndex = stepRun.nextIndex + 1
         _status.value = EngineStatus(
             running = true,
+            paused = false,
             message = msg(R.string.status_running),
             lastError = "",
             totalActions = _status.value.totalActions
@@ -384,6 +397,43 @@ object ClickEngine {
         }
         armStep()
         return StepPlayback.Result.SCHEDULED
+    }
+
+    /**
+     * Hold the run: no further point is injected. An in-flight click may
+     * finish; the next point stays queued until [resume].
+     */
+    fun pause() {
+        if (!_status.value.running || _status.value.paused) return
+        if (!pauseGate.pause()) return
+        _status.update { it.copy(paused = true, message = msg(R.string.status_paused)) }
+        refreshStatusNotification()
+    }
+
+    /** Continue from the point that has not been injected yet. */
+    fun resume() {
+        if (!_status.value.running || !_status.value.paused) return
+        if (!pauseGate.resume()) return
+        _status.update { it.copy(paused = false, message = msg(R.string.status_running)) }
+        refreshStatusNotification()
+        val gen = generation
+        val cont = pausedContinuation
+        pausedContinuation = null
+        main.post {
+            if (gen != generation || !_status.value.running || _status.value.paused) return@post
+            if (cont != null) cont() else if (loopPlayback) tick(gen)
+        }
+    }
+
+    fun togglePause() {
+        if (!_status.value.running) return
+        if (_status.value.paused) resume() else pause()
+    }
+
+    private fun holdIfPaused(continuation: () -> Unit): Boolean {
+        if (!_status.value.paused) return false
+        pausedContinuation = continuation
+        return true
     }
 
     fun toggle(fromOverlay: Boolean = false): Boolean =
@@ -524,6 +574,7 @@ object ClickEngine {
         stepResumeIndex = index
         stepResumeDone = onDone
         if (gen != generation || !_status.value.running || loopPlayback || !screenInteractive) return
+        if (holdIfPaused { playSteppedItem(index, onDone) }) return
         val root = useRootBackend()
         if (root) {
             if (!RootClickBackend.isReady()) {
@@ -594,6 +645,7 @@ object ClickEngine {
         onDone: () -> Unit
     ) {
         if (!stillCurrent(gen) || loopPlayback) return
+        if (holdIfPaused { runStepClicks(gen, node, params, done, onDone) }) return
         if (done >= RepeatCount.resolve(node.clickCount)) {
             onDone()
             return
@@ -609,6 +661,7 @@ object ClickEngine {
 
     private fun tick(gen: Int) {
         if (!stillCurrent(gen) || !loopPlayback) return
+        if (holdIfPaused { tick(gen) }) return
         val root = useRootBackend()
         if (root) {
             if (!RootClickBackend.isReady()) {
@@ -691,6 +744,7 @@ object ClickEngine {
 
     private fun finishStep(gen: Int, decision: PlaybackPlan.Decision.Run) {
         if (!stillCurrent(gen)) return
+        if (holdIfPaused { finishStep(gen, decision) }) return
         notePointFinished()
         if (decision.stopWhenDone) stop() else scheduleAfter(gen, decision.gapAfterMs)
     }
@@ -703,6 +757,7 @@ object ClickEngine {
         decision: PlaybackPlan.Decision.Run
     ) {
         if (!stillCurrent(gen)) return
+        if (holdIfPaused { runClicks(gen, node, params, done, decision) }) return
         val elapsed = SystemClock.elapsedRealtime() - startElapsed
         if (RunTiming.deadlineReached(AppStore.params.value.stopAfterMs, elapsed)) {
             finish(StopReason.TIME_LIMIT, finishedAllCycles = false); return
@@ -802,6 +857,7 @@ object ClickEngine {
 
     private fun scheduleAfter(gen: Int, gap: Long) {
         if (!stillCurrent(gen)) return
+        if (holdIfPaused { scheduleAfter(gen, gap) }) return
         val elapsed = SystemClock.elapsedRealtime() - startElapsed
         when (val plan = RunTiming.planGap(AppStore.params.value.stopAfterMs, elapsed, gap)) {
             RunTiming.GapPlan.StopNow -> stop()
@@ -847,6 +903,12 @@ object ClickEngine {
         if (st.running && st.banner.isNotBlank()) {
             ClickNotification.showRunning(ctx, st.banner)
             ClickNotification.updateForeground(ctx, st.banner)
+            return
+        }
+        if (st.running && st.paused) {
+            val body = msg(R.string.status_paused)
+            ClickNotification.showRunning(ctx, body)
+            ClickNotification.updateForeground(ctx, body)
             return
         }
         if (st.running && st.countingDown && st.countdownSec > 0) {

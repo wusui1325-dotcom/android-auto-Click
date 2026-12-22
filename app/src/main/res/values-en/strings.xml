@@ -109,6 +109,8 @@
 <string name="action_start">Start</string>
     
 <string name="action_stop">Stop</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
     <string name="action_step">Step</string>
     <string name="action_find_bar">Find bar</string>
     
@@ -226,6 +228,7 @@
 <string name="notif_executed">Done %1$d</string>
     
 <string name="status_running">Running</string>
+    <string name="status_paused">Paused</string>
     
 <string name="status_stopped">Stopped</string>
     <string name="status_list_finished">List finished</string>
