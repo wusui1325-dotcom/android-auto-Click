@@ -1291,12 +1291,15 @@ class OverlayService : Service() {
                     setPadding(0, dp(4), 0, dp(4))
                 }
                 row.addView(TextView(this@OverlayService).apply {
-                    text = s(
+                    val base = s(
                         R.string.scheme_item,
                         name,
                         scheme.type.label(),
                         scheme.nodes.size
                     )
+                    text = if (scheme.note.isBlank()) base else base + "\n" + scheme.note
+                    maxLines = 3
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setTextColor(Color.parseColor("#1D1D1F"))
                     setPadding(0, dp(8), dp(8), dp(8))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)

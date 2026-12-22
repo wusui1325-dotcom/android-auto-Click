@@ -4,6 +4,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.wusui.androidautoclick.R
+import com.wusui.androidautoclick.content.PlayRecord
+import com.wusui.androidautoclick.content.PlaybackFacts
+import com.wusui.androidautoclick.content.StopReason
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.ScreenMetrics
@@ -44,6 +47,7 @@ object ClickEngine {
     private var cycleIndex = 0
     private var playIndex = 0 // index in flattened play list
     private var startElapsed = 0L
+    private var startWallMs = 0L
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
 
@@ -85,6 +89,7 @@ object ClickEngine {
         playIndex = 0
         consecutiveFails = 0
         startElapsed = SystemClock.elapsedRealtime()
+        startWallMs = System.currentTimeMillis()
         dispatcher.reset()
         RootClickBackend.resetQueue()
         _status.value = EngineStatus(running = true, message = msg(R.string.status_running), lastError = "")
@@ -126,7 +131,18 @@ object ClickEngine {
     }
 
     fun stop() {
+        finish(StopReason.USER, finishedAllCycles = false, cycleOrdinal = cycleIndex + 1)
+    }
+
+    /** Last action of the last cycle. [cycleIndex] has not been incremented yet. */
+    private fun finishCycles() {
+        finish(StopReason.CYCLE_LIMIT, finishedAllCycles = true, cycleOrdinal = cycleIndex + 1)
+    }
+
+    private fun finish(reason: StopReason, finishedAllCycles: Boolean, cycleOrdinal: Int) {
         val was = _status.value.running
+        val snap = _status.value
+        val resolved = PlaybackFacts.resolveStopReason(reason, snap.lastError)
         generation++
         dispatcher.reset()
         RootClickBackend.resetQueue()
@@ -134,6 +150,25 @@ object ClickEngine {
         consecutiveFails = 0
         _status.update {
             it.copy(running = false, message = if (was) msg(R.string.status_stopped) else it.message)
+        }
+        if (was) {
+            try {
+                AppStore.appendPlay(
+                    PlayRecord(
+                        id = java.util.UUID.randomUUID().toString(),
+                        startedAtEpochMs = startWallMs,
+                        endedAtEpochMs = System.currentTimeMillis(),
+                        actions = snap.totalActions,
+                        cycleOrdinal = cycleOrdinal.coerceAtLeast(1),
+                        finishedAllCycles = finishedAllCycles,
+                        reason = resolved,
+                        error = if (resolved == StopReason.ERROR) snap.lastError else "",
+                        label = AppStore.activeSchemeName.value,
+                        backend = if (useRootBackend()) PlayRecord.BACKEND_ROOT else PlayRecord.BACKEND_ACCESSIBILITY
+                    )
+                )
+            } catch (_: Exception) {
+            }
         }
         AppStore.appContext?.let { ClickNotification.cancel(it) }
     }
@@ -218,17 +253,20 @@ object ClickEngine {
         if (params.stopAfterMs > 0) {
             val elapsed = SystemClock.elapsedRealtime() - startElapsed
             if (elapsed >= params.stopAfterMs) {
-                stop(); return
+                finish(StopReason.TIME_LIMIT, finishedAllCycles = false, cycleOrdinal = cycleIndex + 1)
+                return
             }
         }
         val items = buildPlayList()
         if (items.isEmpty()) {
-            stop(); return
+            finish(StopReason.EMPTY, finishedAllCycles = false, cycleOrdinal = cycleIndex + 1)
+            return
         }
         if (playIndex >= items.size) {
             cycleIndex++
             if (params.cycleCount > 0 && cycleIndex >= params.cycleCount) {
-                stop(); return
+                finish(StopReason.CYCLE_LIMIT, finishedAllCycles = true, cycleOrdinal = cycleIndex)
+                return
             }
             playIndex = 0
         }
@@ -257,12 +295,12 @@ object ClickEngine {
                 injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
                     if (gen != generation) return@injectSwipe
                     if (!applyOutcome(outcome, bump = true)) return@injectSwipe
-                    if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                    if (isFinalAction) finishCycles() else scheduleAfter(gen, gapAfter)
                 }
             }
             item.node.kind == NodeKind.DRAG_START -> {
                 // Unpaired start (missing END): skip, do not play it as a tap.
-                if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                if (isFinalAction) finishCycles() else scheduleAfter(gen, gapAfter)
             }
             else -> {
                 runClicks(gen, item.node, params, 0, gapAfter, isFinalAction)
@@ -280,7 +318,7 @@ object ClickEngine {
     ) {
         if (gen != generation || !_status.value.running) return
         if (done >= node.clickCount.coerceAtLeast(1)) {
-            if (stopWhenDone) stop() else scheduleAfter(gen, gapAfter)
+            if (stopWhenDone) finishCycles() else scheduleAfter(gen, gapAfter)
             return
         }
         val (x, y) = jitter(node.x, node.y, params)

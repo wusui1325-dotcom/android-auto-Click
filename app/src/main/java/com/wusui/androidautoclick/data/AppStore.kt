@@ -2,6 +2,10 @@ package com.wusui.androidautoclick.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.wusui.androidautoclick.content.PlayLogCodec
+import com.wusui.androidautoclick.content.PlayRecord
+import com.wusui.androidautoclick.content.SchemeCodec
+import com.wusui.androidautoclick.content.SchemeLibrary
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
@@ -13,8 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.UUID
 
 /**
@@ -57,11 +59,19 @@ object AppStore {
     private val _clickBackend = MutableStateFlow(ClickBackend.ACCESSIBILITY)
     val clickBackend: StateFlow<ClickBackend> = _clickBackend.asStateFlow()
 
+    /** Name of the scheme currently on screen. Empty when the points are unsaved. */
+    private val _activeSchemeName = MutableStateFlow("")
+    val activeSchemeName: StateFlow<String> = _activeSchemeName.asStateFlow()
+
+    private val _playLog = MutableStateFlow<List<PlayRecord>>(emptyList())
+    val playLog: StateFlow<List<PlayRecord>> = _playLog.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         loadSchemes()
         loadParams()
+        loadPlayLog()
         _barVertical.value = prefs?.getBoolean("barVertical", false) ?: false
         _barSize.value = (prefs?.getInt("barSize", 1) ?: 1).coerceIn(0, 2)
         val savedLang = prefs?.getString("appLanguage", null)
@@ -104,6 +114,7 @@ object AppStore {
         _type.value = type
         _deleteMode.value = false
         _sessionOpen.value = true
+        _activeSchemeName.value = ""
         when (type) {
             SessionType.SINGLE -> {
                 val (cx, cy) = defaultCenter(metricsContext)
@@ -129,6 +140,7 @@ object AppStore {
         _sessionOpen.value = false
         _deleteMode.value = false
         _nodes.value = emptyList()
+        _activeSchemeName.value = ""
     }
 
     fun setParams(p: GlobalParams) {
@@ -220,33 +232,108 @@ object AppStore {
     // ── Schemes ────────────────────────────────────────────────
 
     fun saveScheme(name: String): Boolean {
-        if (name.isBlank()) return false
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
         if (_nodes.value.isEmpty() && _type.value != SessionType.RECORD) return false
+        val previous = _schemes.value[trimmed]
         val scheme = Scheme(
-            name = name.trim(),
+            name = trimmed,
             type = _type.value,
             nodes = _nodes.value.map { it.copy() },
-            params = _params.value
+            params = _params.value,
+            note = previous?.note.orEmpty(),
+            lastUsedAt = System.currentTimeMillis()
         )
-        _schemes.update { it + (scheme.name to scheme) }
-        persistSchemes()
+        replaceSchemes(SchemeLibrary.upsert(schemeList(), scheme))
+        _activeSchemeName.value = trimmed
         return true
     }
 
     fun useScheme(name: String): Boolean {
         val s = _schemes.value[name] ?: return false
-        _type.value = s.type
-        _nodes.value = s.nodes.map { it.copy(id = UUID.randomUUID().toString()) }
-        _params.value = s.params
+        val used = s.copy(lastUsedAt = System.currentTimeMillis())
+        replaceSchemes(SchemeLibrary.upsert(schemeList(), used))
+        _type.value = used.type
+        _nodes.value = used.nodes.map { it.copy(id = UUID.randomUUID().toString()) }
+        _params.value = used.params
         _sessionOpen.value = true
         _deleteMode.value = false
+        _activeSchemeName.value = used.name
         persistParams()
         return true
     }
 
     fun deleteScheme(name: String) {
-        _schemes.update { it - name }
-        persistSchemes()
+        replaceSchemes(SchemeLibrary.delete(schemeList(), name))
+    }
+
+    /** Store a new scheme without touching the points currently on screen. */
+    fun storeScheme(scheme: Scheme, markUsed: Boolean): String {
+        val usedAt = if (markUsed) System.currentTimeMillis() else null
+        val (next, name) = SchemeLibrary.adding(schemeList(), scheme, usedAt)
+        if (name.isEmpty()) return ""
+        replaceSchemes(next)
+        return name
+    }
+
+    fun openPrepared(type: SessionType, nodes: List<TouchNode>, params: GlobalParams, schemeName: String) {
+        _type.value = type
+        _nodes.value = nodes.map { it.copy() }
+        setParams(params)
+        _sessionOpen.value = true
+        _deleteMode.value = false
+        _activeSchemeName.value = schemeName
+    }
+
+    fun renameScheme(from: String, rawTo: String): SchemeLibrary.Rename {
+        return when (val edit = SchemeLibrary.rename(schemeList(), from, rawTo)) {
+            is SchemeLibrary.Rename.Ok -> {
+                replaceSchemes(edit.schemes)
+                if (_activeSchemeName.value == from) _activeSchemeName.value = edit.name
+                edit
+            }
+            else -> edit
+        }
+    }
+
+    fun updateSchemeNote(name: String, rawNote: String): SchemeLibrary.NoteEdit {
+        return when (val edit = SchemeLibrary.withNote(schemeList(), name, rawNote)) {
+            is SchemeLibrary.NoteEdit.Ok -> {
+                replaceSchemes(edit.schemes)
+                edit
+            }
+            else -> edit
+        }
+    }
+
+    fun duplicateScheme(name: String): String? {
+        val copied = SchemeLibrary.duplicate(schemeList(), name) ?: return null
+        replaceSchemes(copied.first)
+        return copied.second
+    }
+
+    fun commitImport(schemes: List<Scheme>) {
+        if (schemes.isEmpty()) return
+        var next = schemeList()
+        schemes.forEach { incoming ->
+            val (added, _) = SchemeLibrary.adding(next, incoming, incoming.lastUsedAt.takeIf { it > 0L })
+            next = added
+        }
+        replaceSchemes(next)
+    }
+
+    fun sortedSchemes(): List<Scheme> = SchemeLibrary.sortedForDisplay(_schemes.value.values)
+
+    fun exportText(): String = SchemeCodec.exportEnvelope(sortedSchemes())
+
+    fun appendPlay(record: PlayRecord) {
+        _playLog.update { (listOf(record) + it).take(12) }
+        persistPlayLog()
+    }
+
+    fun clearPlayLog() {
+        _playLog.value = emptyList()
+        persistPlayLog()
     }
 
     fun snapshotScheme(name: String = "目前"): Scheme =
@@ -284,84 +371,37 @@ object AppStore {
             ?.apply()
     }
 
+    private fun schemeList(): List<Scheme> = _schemes.value.values.toList()
+
+    private fun replaceSchemes(schemes: List<Scheme>) {
+        val map = linkedMapOf<String, Scheme>()
+        schemes.forEach { map[it.name] = it }
+        _schemes.value = map
+        persistSchemes()
+    }
+
     private fun loadSchemes() {
         val raw = prefs?.getString("schemes", null) ?: return
-        try {
-            val arr = JSONArray(raw)
-            val map = linkedMapOf<String, Scheme>()
-            for (i in 0 until arr.length()) {
-                parseScheme(arr.getJSONObject(i))?.let { map[it.name] = it }
+        when (val decoded = SchemeCodec.decodeStored(raw)) {
+            is SchemeCodec.Stored.Ok -> {
+                val map = linkedMapOf<String, Scheme>()
+                decoded.schemes.forEach { map[it.name] = it }
+                _schemes.value = map
             }
-            _schemes.value = map
-        } catch (_: Exception) {
+            SchemeCodec.Stored.Bad -> Unit
         }
     }
 
     private fun persistSchemes() {
-        val arr = JSONArray()
-        _schemes.value.values.forEach { arr.put(schemeToJson(it)) }
-        prefs?.edit()?.putString("schemes", arr.toString())?.apply()
+        prefs?.edit()?.putString("schemes", SchemeCodec.encodeStored(schemeList()))?.apply()
     }
 
-    private fun schemeToJson(s: Scheme): JSONObject = JSONObject().apply {
-        put("name", s.name)
-        put("type", s.type.name)
-        put("cycleCount", s.params.cycleCount)
-        put("stopAfter", s.params.stopAfterMs)
-        put("jitter", s.params.jitter)
-        put("tapDur", s.params.tapDurationMs)
-        put("swipeDur", s.params.swipeDurationMs)
-        val nodes = JSONArray()
-        s.nodes.forEach { n ->
-            nodes.put(JSONObject().apply {
-                put("order", n.order)
-                put("x", n.x.toDouble())
-                put("y", n.y.toDouble())
-                put("interval", n.intervalToNextMs)
-                put("clicks", n.clickCount)
-                put("tapDur", n.tapDurationMs)
-                put("kind", n.kind.name)
-                put("groupId", n.groupId ?: JSONObject.NULL)
-            })
-        }
-        put("nodes", nodes)
+    private fun loadPlayLog() {
+        val raw = prefs?.getString("playLog", null) ?: return
+        PlayLogCodec.decode(raw)?.let { _playLog.value = it.take(12) }
     }
 
-    private fun parseScheme(o: JSONObject): Scheme? {
-        val name = o.optString("name").ifBlank { return null }
-        val type = try {
-            SessionType.valueOf(o.optString("type", "MULTI"))
-        } catch (_: Exception) {
-            SessionType.MULTI
-        }
-        val params = GlobalParams(
-            cycleCount = o.optInt("cycleCount", -1),
-            stopAfterMs = o.optLong("stopAfter", 0),
-            jitter = o.optBoolean("jitter", false),
-            tapDurationMs = o.optLong("tapDur", 16),
-            swipeDurationMs = o.optLong("swipeDur", 280)
-        )
-        val arr = o.optJSONArray("nodes") ?: JSONArray()
-        val nodes = mutableListOf<TouchNode>()
-        for (i in 0 until arr.length()) {
-            val n = arr.getJSONObject(i)
-            val gid = if (n.isNull("groupId")) null else n.optString("groupId").ifBlank { null }
-            val kind = try {
-                NodeKind.valueOf(n.optString("kind", "CLICK"))
-            } catch (_: Exception) {
-                NodeKind.CLICK
-            }
-            nodes += TouchNode(
-                order = n.optInt("order", i + 1),
-                x = n.optDouble("x", 0.0).toFloat(),
-                y = n.optDouble("y", 0.0).toFloat(),
-                intervalToNextMs = n.optLong("interval", 200),
-                clickCount = n.optInt("clicks", 1).coerceAtLeast(1),
-                tapDurationMs = n.optLong("tapDur", 16).coerceAtLeast(1),
-                kind = kind,
-                groupId = gid
-            )
-        }
-        return Scheme(name, type, nodes, params)
+    private fun persistPlayLog() {
+        prefs?.edit()?.putString("playLog", PlayLogCodec.encode(_playLog.value))?.apply()
     }
 }

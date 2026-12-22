@@ -62,7 +62,11 @@ data class Scheme(
     val name: String,
     val type: SessionType,
     val nodes: List<TouchNode>,
-    val params: GlobalParams = GlobalParams()
+    val params: GlobalParams = GlobalParams(),
+    /** Short reminder shown in the library. Empty when the user has not written one. */
+    val note: String = "",
+    /** Wall-clock millis of the last load or save. 0 means it has not been used. */
+    val lastUsedAt: Long = 0L
 )
 
 data class EngineStatus(

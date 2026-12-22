@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +67,7 @@ fun SettingsRow(
     subtitle: String? = null,
     trailing: String? = null,
     showArrow: Boolean = false,
+    titleColor: Color? = null,
     onClick: (() -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -87,7 +89,7 @@ fun SettingsRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                color = AppColors.text(),
+                color = titleColor ?: AppColors.text(),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.01).em
