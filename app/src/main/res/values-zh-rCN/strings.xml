@@ -62,6 +62,7 @@
 <string name="start_need_perm">请先开权限</string>
     
 <string name="start">开始</string>
+    <string name="click_haptic">点击震动</string>
     
 <string name="section_start_type">开始类型</string>
     

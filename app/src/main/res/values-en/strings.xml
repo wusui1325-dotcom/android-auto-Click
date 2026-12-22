@@ -62,6 +62,7 @@
 <string name="start_need_perm">Enable permissions first</string>
     
 <string name="start">Start</string>
+    <string name="click_haptic">Click vibration</string>
     
 <string name="section_start_type">Session type</string>
     

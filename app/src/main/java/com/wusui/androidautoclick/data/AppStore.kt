@@ -95,6 +95,10 @@ object AppStore {
     private val _targetApp = MutableStateFlow<TargetApp?>(null)
     val targetApp: StateFlow<TargetApp?> = _targetApp.asStateFlow()
 
+    /** Short tick when a click actually injects. Default on. */
+    private val _clickHaptic = MutableStateFlow(true)
+    val clickHaptic: StateFlow<Boolean> = _clickHaptic.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -110,6 +114,7 @@ object AppStore {
         _orientationHintDismissed.value = prefs?.getBoolean("orientationHintDismissed", false) ?: false
         _volumeDownStop.value = prefs?.getBoolean("volumeDownStop", false) ?: false
         _targetApp.value = loadTargetApp()
+        _clickHaptic.value = prefs?.getBoolean("clickHaptic", true) ?: true
     }
 
     fun dismissOrientationHint() {
@@ -144,6 +149,11 @@ object AppStore {
         if (pkg.isEmpty()) return null
         val label = prefs?.getString("targetLabel", null)?.trim().orEmpty().ifBlank { pkg }
         return TargetApp(pkg, label)
+    }
+
+    fun setClickHaptic(on: Boolean) {
+        _clickHaptic.value = on
+        prefs?.edit()?.putBoolean("clickHaptic", on)?.apply()
     }
 
     fun applyPreset(preset: ClickPresets.Preset) {

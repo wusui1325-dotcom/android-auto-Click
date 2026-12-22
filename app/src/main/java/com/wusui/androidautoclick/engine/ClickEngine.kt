@@ -636,6 +636,9 @@ object ClickEngine {
             InjectOutcome.SUCCESS -> {
                 consecutiveFails = 0
                 if (bump) bumpAction()
+                if (ClickHapticPolicy.shouldRequestTick(AppStore.clickHaptic.value, outcome)) {
+                    ClickHaptic.onSuccessfulInject()
+                }
                 true
             }
             InjectOutcome.SKIPPED -> {

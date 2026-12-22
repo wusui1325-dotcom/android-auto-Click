@@ -54,6 +54,7 @@ import com.wusui.androidautoclick.service.PermissionHelper
 import com.wusui.androidautoclick.ui.components.SectionLabel
 import com.wusui.androidautoclick.ui.components.SettingsCard
 import com.wusui.androidautoclick.ui.components.SettingsRow
+import com.wusui.androidautoclick.ui.components.SwitchRow
 
 @Composable
 fun HomeExperience() {
@@ -160,6 +161,7 @@ private fun HomeMain(
     val barSize by AppStore.barSize.collectAsState()
     val language by AppStore.language.collectAsState()
     val clickBackend by AppStore.clickBackend.collectAsState()
+    val clickHaptic by AppStore.clickHaptic.collectAsState()
     val rootStatus by RootClickBackend.status.collectAsState()
     val rootBusy by RootClickBackend.busy.collectAsState()
     val schemes by AppStore.schemes.collectAsState()
@@ -297,6 +299,11 @@ private fun HomeMain(
                         RootClickBackend.requestAccess(context)
                     }
                 }
+            )
+            SwitchRow(
+                title = stringResource(R.string.click_haptic),
+                checked = clickHaptic,
+                onChange = { AppStore.setClickHaptic(it) }
             )
             SettingsRow(title = stringResource(R.string.root_record_hint))
         }

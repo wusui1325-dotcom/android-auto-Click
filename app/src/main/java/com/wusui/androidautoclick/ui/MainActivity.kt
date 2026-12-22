@@ -72,6 +72,7 @@ import com.wusui.androidautoclick.ui.components.SettingsGroup
 import com.wusui.androidautoclick.ui.components.SettingsNote
 import com.wusui.androidautoclick.ui.components.SettingsOrder
 import com.wusui.androidautoclick.ui.components.SettingsRow
+import com.wusui.androidautoclick.ui.components.SwitchRow
 import com.wusui.androidautoclick.ui.layout.AdaptLayout
 import com.wusui.androidautoclick.ui.layout.settingsColumn
 import kotlin.math.roundToInt
@@ -120,6 +121,7 @@ internal fun HomeScreen() {
     val language by AppStore.language.collectAsState()
     val clickBackend by AppStore.clickBackend.collectAsState()
     val params by AppStore.params.collectAsState()
+    val clickHaptic by AppStore.clickHaptic.collectAsState()
     val rootStatus by RootClickBackend.status.collectAsState()
     val rootBusy by RootClickBackend.busy.collectAsState()
     val notifLauncher = rememberLauncherForActivityResult(
@@ -437,6 +439,12 @@ private fun MethodBlock(
             }
         )
         SettingsNote(stringResource(R.string.root_record_hint))
+        val clickHaptic by AppStore.clickHaptic.collectAsState()
+        SwitchRow(
+            title = stringResource(R.string.click_haptic),
+            checked = clickHaptic,
+            onChange = { AppStore.setClickHaptic(it) }
+        )
     }
     }
 }
@@ -610,6 +618,12 @@ private fun StartBlock(
                 it.copy(startCountdownSec = StartCountdown.next(it.startCountdownSec))
             }
         }
+    )
+    val clickHaptic by AppStore.clickHaptic.collectAsState()
+    SwitchRow(
+        title = stringResource(R.string.click_haptic),
+        checked = clickHaptic,
+        onChange = { AppStore.setClickHaptic(it) }
     )
     if (pickType && ready && !overlayRunning) {
         Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
