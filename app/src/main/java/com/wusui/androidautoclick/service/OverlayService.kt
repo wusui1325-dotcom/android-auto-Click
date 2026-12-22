@@ -36,6 +36,7 @@ import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickEngine
 import com.wusui.androidautoclick.engine.NodeKind
+import com.wusui.androidautoclick.engine.StopReason
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
@@ -98,6 +99,8 @@ class OverlayService : Service() {
     private var lastDensityDpi = 0
     private var lastRotation = -1
     private var lastToastedError = ""
+    private var lastEngineRunning = false
+    private var lastToastedStopSummary = ""
     private var displayManager: DisplayManager? = null
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
@@ -124,6 +127,7 @@ class OverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         _running.value = true
+        lastEngineRunning = ClickEngine.status.value.running
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         displayManager = getSystemService(DISPLAY_SERVICE) as DisplayManager
         rememberScreen()
@@ -156,6 +160,7 @@ class OverlayService : Service() {
                 .collect {
                     rebuildBarIfNeeded()
                     toastEngineError()
+                    toastRunStopSummary()
                 }
         }
         scope?.launch {
@@ -343,7 +348,7 @@ class OverlayService : Service() {
     }
 
     private fun closeAll() {
-        ClickEngine.stop()
+        ClickEngine.stop(StopReason.USER)
         ClickEngine.stopRecording()
         AppStore.endSession()
         dismissPopup()
@@ -1301,7 +1306,7 @@ class OverlayService : Service() {
                     setPadding(0, dp(8), dp(8), dp(8))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener {
-                        if (ClickEngine.status.value.running) ClickEngine.stop()
+                        if (ClickEngine.status.value.running) ClickEngine.stop(StopReason.USER)
                         if (ClickEngine.status.value.recording) ClickEngine.stopRecording()
                         AppStore.useScheme(name)
                         dismissPopup()
@@ -1335,6 +1340,20 @@ class OverlayService : Service() {
             toast(err)
         }
         if (err.isBlank()) lastToastedError = ""
+    }
+
+    /** One toast on the existing overlay toast when a run ends. */
+    private fun toastRunStopSummary() {
+        val st = ClickEngine.status.value
+        if (lastEngineRunning && !st.running) {
+            val summary = st.message
+            if (summary.isNotBlank() && summary != lastToastedStopSummary) {
+                lastToastedStopSummary = summary
+                toast(summary)
+            }
+        }
+        if (st.running) lastToastedStopSummary = ""
+        lastEngineRunning = st.running
     }
 
     private fun toast(msg: String) {

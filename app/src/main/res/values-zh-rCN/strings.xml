@@ -112,6 +112,12 @@
     <string name="notif_executed">已执行 %1$d</string>
     <string name="status_running">执行中</string>
     <string name="status_stopped">已停止</string>
+    <string name="status_stop_reason_user">用户按下停止</string>
+    <string name="status_stop_reason_list">列表已播完</string>
+    <string name="status_stop_reason_time">已到停止时间</string>
+    <string name="status_stop_reason_repeat">循环次数已完成</string>
+    <string name="status_stop_summary">已停止：注入 %1$d 次点击（%2$s）</string>
+    <string name="status_stop_summary_unknown">已停止：注入 %1$d 次点击</string>
     <string name="err_stop_recording">请先停止录制</string>
     <string name="err_need_a11y">请先开启无障碍服务</string>
     <string name="err_stop_running">请先停止执行</string>

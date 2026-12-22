@@ -125,23 +125,41 @@ object ClickEngine {
         return true
     }
 
-    fun stop() {
+    fun stop(reason: StopReason = StopReason.UNKNOWN) {
         val was = _status.value.running
+        val clicks = _status.value.totalActions
         generation++
         dispatcher.reset()
         RootClickBackend.resetQueue()
         main.removeCallbacksAndMessages(null)
         consecutiveFails = 0
         _status.update {
-            it.copy(running = false, message = if (was) msg(R.string.status_stopped) else it.message)
+            it.copy(
+                running = false,
+                message = if (was) formatStopSummary(clicks, reason) else it.message
+            )
         }
         AppStore.appContext?.let { ClickNotification.cancel(it) }
     }
 
     fun toggle(fromOverlay: Boolean = false): Boolean =
         if (_status.value.running) {
-            stop(); false
+            stop(StopReason.USER); false
         } else start(fromOverlay)
+
+    private fun formatStopSummary(clicks: Int, reason: StopReason): String {
+        val ctx = AppStore.appContext ?: return msg(R.string.status_stopped)
+        val labels = RunStopLabels(
+            user = LocaleHelper.str(ctx, R.string.status_stop_reason_user),
+            listFinished = LocaleHelper.str(ctx, R.string.status_stop_reason_list),
+            stopAfter = LocaleHelper.str(ctx, R.string.status_stop_reason_time),
+            repeatFinished = LocaleHelper.str(ctx, R.string.status_stop_reason_repeat),
+            withReason = LocaleHelper.str(ctx, R.string.status_stop_summary),
+            withoutReason = LocaleHelper.str(ctx, R.string.status_stop_summary_unknown)
+        )
+        val text = RunStopSummaryFormatter.format(RunStopSummary(clicks, reason), labels)
+        return text.ifBlank { msg(R.string.status_stopped) }
+    }
 
     fun clearError() {
         _status.update { it.copy(lastError = "") }
@@ -218,17 +236,17 @@ object ClickEngine {
         if (params.stopAfterMs > 0) {
             val elapsed = SystemClock.elapsedRealtime() - startElapsed
             if (elapsed >= params.stopAfterMs) {
-                stop(); return
+                stop(StopReason.STOP_AFTER); return
             }
         }
         val items = buildPlayList()
         if (items.isEmpty()) {
-            stop(); return
+            stop(StopReason.LIST_FINISHED); return
         }
         if (playIndex >= items.size) {
             cycleIndex++
             if (params.cycleCount > 0 && cycleIndex >= params.cycleCount) {
-                stop(); return
+                stop(StopReason.whenCyclesComplete(params.cycleCount)); return
             }
             playIndex = 0
         }
@@ -257,12 +275,14 @@ object ClickEngine {
                 injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
                     if (gen != generation) return@injectSwipe
                     if (!applyOutcome(outcome, bump = true)) return@injectSwipe
-                    if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                    if (isFinalAction) stop(StopReason.whenCyclesComplete(params.cycleCount))
+                    else scheduleAfter(gen, gapAfter)
                 }
             }
             item.node.kind == NodeKind.DRAG_START -> {
                 // Unpaired start (missing END): skip, do not play it as a tap.
-                if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                if (isFinalAction) stop(StopReason.whenCyclesComplete(params.cycleCount))
+                else scheduleAfter(gen, gapAfter)
             }
             else -> {
                 runClicks(gen, item.node, params, 0, gapAfter, isFinalAction)
@@ -280,7 +300,8 @@ object ClickEngine {
     ) {
         if (gen != generation || !_status.value.running) return
         if (done >= node.clickCount.coerceAtLeast(1)) {
-            if (stopWhenDone) stop() else scheduleAfter(gen, gapAfter)
+            if (stopWhenDone) stop(StopReason.whenCyclesComplete(params.cycleCount))
+            else scheduleAfter(gen, gapAfter)
             return
         }
         val (x, y) = jitter(node.x, node.y, params)
