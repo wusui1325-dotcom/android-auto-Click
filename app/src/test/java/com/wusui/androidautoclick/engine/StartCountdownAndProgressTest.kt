@@ -77,7 +77,7 @@ class StartCountdownAndProgressTest {
 
     @Test
     fun countdownSettingCyclesZeroThreeFive() {
-        assertEquals(3, StartCountdown.DEFAULT_SEC)
+        assertEquals(0, StartCountdown.DEFAULT_SEC)
         assertEquals(0, StartCountdown.normalize(0))
         assertEquals(0, StartCountdown.normalize(-4))
         assertEquals(3, StartCountdown.normalize(1))

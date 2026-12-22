@@ -54,7 +54,7 @@ class StartCountdown(
     }
 
     companion object {
-        const val DEFAULT_SEC = 3
+        const val DEFAULT_SEC = 0
         const val TICK_MS = 1000L
         val CHOICES: IntArray = intArrayOf(0, 3, 5)
 

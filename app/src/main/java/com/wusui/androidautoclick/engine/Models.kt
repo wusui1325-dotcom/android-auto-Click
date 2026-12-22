@@ -58,7 +58,7 @@ data class GlobalParams(
     val swipeDurationMs: Long = 280L,
     /**
      * Seconds before the first gesture, so the user can open the target app.
-     * 0, 3, or 5. 0 starts immediately.
+     * Default 0 starts immediately. 3 and 5 are opt-in.
      */
     val startCountdownSec: Int = StartCountdown.DEFAULT_SEC
 )
