@@ -325,6 +325,8 @@
 <string name="params_swipe_duration">滑动时长(ms)</string>
     
 <string name="action_delete_node">删除此点</string>
+    <string name="action_move_up">上移</string>
+    <string name="action_move_down">下移</string>
     <string name="action_duplicate_node">复制此点</string>
     <string name="action_pull_on_screen">拉回画面</string>
     

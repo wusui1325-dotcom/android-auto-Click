@@ -325,6 +325,8 @@
 <string name="params_swipe_duration">Swipe duration (ms)</string>
     
 <string name="action_delete_node">Delete point</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
     <string name="action_duplicate_node">Duplicate point</string>
     <string name="action_pull_on_screen">Pull on screen</string>
     

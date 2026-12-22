@@ -2125,6 +2125,34 @@ class OverlayService : Service() {
                 }
             })
             addView(TextView(this@OverlayService).apply {
+                text = s(R.string.action_move_up)
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setPadding(0, dp(12), 0, 0)
+                setOnClickListener {
+                    val runActive = ClickEngine.status.value.running
+                    if (runActive) return@setOnClickListener
+                    AppStore.moveNodeUp(live.id, runActive = runActive)
+                    val updated = AppStore.nodes.value.find { it.id == live.id } ?: return@setOnClickListener
+                    showNodePopup(updated)
+                }
+            })
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.action_move_down)
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setPadding(0, dp(12), 0, 0)
+                setOnClickListener {
+                    val runActive = ClickEngine.status.value.running
+                    if (runActive) return@setOnClickListener
+                    AppStore.moveNodeDown(live.id, runActive = runActive)
+                    val updated = AppStore.nodes.value.find { it.id == live.id } ?: return@setOnClickListener
+                    showNodePopup(updated)
+                }
+            })
+            addView(TextView(this@OverlayService).apply {
                 text = s(R.string.action_pull_on_screen)
                 gravity = Gravity.CENTER
                 setTextColor(Color.parseColor("#1D1D1F"))
