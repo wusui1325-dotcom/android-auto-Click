@@ -149,5 +149,15 @@
     <string name="params_swipe_duration">滑動時長(ms)</string>
     <string name="action_delete_node">刪除此點</string>
     <string name="toast_scheme_deleted">已刪除「%1$s」</string>
+
+    <string name="params_target_app">目標應用</string>
+    <string name="params_target_hint">指定後，只有該應用在前景時才會點擊</string>
+    <string name="params_target_none">不指定</string>
+    <string name="params_target_pick">選擇目標應用</string>
+    <string name="params_target_clear">清除目標</string>
+    <string name="params_target_current">目前：%1$s</string>
+    <string name="params_target_empty">找不到可啟動的應用</string>
+    <string name="status_waiting_app">等待 %1$s 到前景</string>
+    <string name="status_target_unchecked">無法確認目標應用是否在前景，已照常點擊</string>
 </resources>
 

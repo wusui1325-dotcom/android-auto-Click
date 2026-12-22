@@ -46,6 +46,10 @@ object ClickEngine {
     private var startElapsed = 0L
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
+    /** Taps already finished on the held point, so a wait resumes that point. */
+    private var heldClickDone = 0
+    private var targetUnverifiedSaid = false
+    private var lastNotifiedStatus = ""
 
     private data class PlayItem(
         val node: TouchNode,
@@ -84,10 +88,19 @@ object ClickEngine {
         cycleIndex = 0
         playIndex = 0
         consecutiveFails = 0
+        heldClickDone = 0
+        targetUnverifiedSaid = false
+        lastNotifiedStatus = ""
+        ForegroundMonitor.clear()
         startElapsed = SystemClock.elapsedRealtime()
         dispatcher.reset()
         RootClickBackend.resetQueue()
-        _status.value = EngineStatus(running = true, message = msg(R.string.status_running), lastError = "")
+        _status.value = EngineStatus(
+            running = true,
+            message = msg(R.string.status_running),
+            lastError = "",
+            banner = ""
+        )
         AppStore.appContext?.let { ClickNotification.showRunning(it, msg(R.string.status_running)) }
         val arm = if (fromOverlay) 160L else 0L
         if (root && !RootClickBackend.isReady()) {
@@ -132,8 +145,16 @@ object ClickEngine {
         RootClickBackend.resetQueue()
         main.removeCallbacksAndMessages(null)
         consecutiveFails = 0
+        heldClickDone = 0
+        targetUnverifiedSaid = false
+        lastNotifiedStatus = ""
+        ForegroundMonitor.clear()
         _status.update {
-            it.copy(running = false, message = if (was) msg(R.string.status_stopped) else it.message)
+            it.copy(
+                running = false,
+                message = if (was) msg(R.string.status_stopped) else it.message,
+                banner = ""
+            )
         }
         AppStore.appContext?.let { ClickNotification.cancel(it) }
     }
@@ -232,42 +253,136 @@ object ClickEngine {
             }
             playIndex = 0
         }
-        val item = items[playIndex]
-        playIndex++
-        // After last play item, next-cycle wait = last ordered touch node's intervalToNextMs
-        val wrapping = playIndex >= items.size
-        val isFinalAction = wrapping && params.cycleCount > 0 && (cycleIndex + 1) >= params.cycleCount
-        val gapAfter = if (wrapping) {
-            AppStore.orderedNodes().lastOrNull()?.intervalToNextMs ?: item.node.intervalToNextMs
+        // Stop-after above still ends a run that is waiting on the target app.
+        val target = AppStore.targetApp.value
+        val snapshot = if (target == null) {
+            ForegroundSnapshot.Unknown
         } else {
-            item.node.intervalToNextMs
+            ForegroundMonitor.latest(useRootBackend())
         }
-        _status.update {
-            it.copy(
-                currentOrder = item.node.order,
-                cycleIndex = cycleIndex,
-                message = msg(R.string.status_cycle_order, cycleIndex + 1, item.node.order)
+        when (
+            val plan = TargetWait.plan(
+                running = true,
+                playIndex = playIndex,
+                targetPackage = target?.packageName,
+                snapshot = snapshot,
+                unverifiedAlreadySaid = targetUnverifiedSaid
             )
-        }
+        ) {
+            is TargetWait.Plan.Stopped -> return
+            is TargetWait.Plan.Wait -> {
+                showWaiting(target)
+                scheduleTargetRecheck(gen)
+                return
+            }
+            is TargetWait.Plan.Inject -> {
+                if (plan.announceUnverified) noteTargetUnchecked()
+                val itemIndex = playIndex
+                val resumeDone = heldClickDone
+                heldClickDone = 0
+                val item = items[itemIndex]
+                playIndex = plan.nextIndex
+                // After last play item, next-cycle wait = last ordered touch node's intervalToNextMs
+                val wrapping = playIndex >= items.size
+                val isFinalAction = wrapping && params.cycleCount > 0 && (cycleIndex + 1) >= params.cycleCount
+                val gapAfter = if (wrapping) {
+                    AppStore.orderedNodes().lastOrNull()?.intervalToNextMs ?: item.node.intervalToNextMs
+                } else {
+                    item.node.intervalToNextMs
+                }
+                val unchecked = targetUnverifiedSaid && snapshot is ForegroundSnapshot.Unknown
+                _status.update {
+                    it.copy(
+                        currentOrder = item.node.order,
+                        cycleIndex = cycleIndex,
+                        message = msg(R.string.status_cycle_order, cycleIndex + 1, item.node.order),
+                        banner = if (unchecked) msg(R.string.status_target_unchecked) else ""
+                    )
+                }
 
-        when {
-            item.node.kind == NodeKind.DRAG_START && item.end != null -> {
-                val (x1, y1) = jitter(item.node.x, item.node.y, params)
-                val (x2, y2) = jitter(item.end.x, item.end.y, params)
-                injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
-                    if (gen != generation) return@injectSwipe
-                    if (!applyOutcome(outcome, bump = true)) return@injectSwipe
-                    if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                when {
+                    item.node.kind == NodeKind.DRAG_START && item.end != null -> {
+                        if (holdIfTargetBlocks(gen, itemIndex, 0)) return
+                        val (x1, y1) = jitter(item.node.x, item.node.y, params)
+                        val (x2, y2) = jitter(item.end.x, item.end.y, params)
+                        injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
+                            if (gen != generation) return@injectSwipe
+                            if (!applyOutcome(outcome, bump = true)) return@injectSwipe
+                            if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                        }
+                    }
+                    item.node.kind == NodeKind.DRAG_START -> {
+                        // Unpaired start (missing END): skip, do not play it as a tap.
+                        if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                    }
+                    else -> {
+                        runClicks(gen, item.node, params, resumeDone, gapAfter, isFinalAction, itemIndex)
+                    }
                 }
             }
-            item.node.kind == NodeKind.DRAG_START -> {
-                // Unpaired start (missing END): skip, do not play it as a tap.
-                if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+        }
+    }
+
+    /**
+     * @return true when the point is held and a slow re-check is scheduled.
+     * Stop and cancel still drop the callback immediately.
+     */
+    private fun holdIfTargetBlocks(gen: Int, itemIndex: Int, clicksDone: Int): Boolean {
+        if (gen != generation || !_status.value.running) return true
+        val target = AppStore.targetApp.value ?: return false
+        return when (TargetWait.permission(target.packageName, ForegroundMonitor.latest(useRootBackend()))) {
+            TargetWait.Permission.ALLOW -> false
+            TargetWait.Permission.UNVERIFIED -> {
+                if (!targetUnverifiedSaid) noteTargetUnchecked()
+                false
             }
-            else -> {
-                runClicks(gen, item.node, params, 0, gapAfter, isFinalAction)
+            TargetWait.Permission.WAIT -> {
+                playIndex = itemIndex
+                heldClickDone = clicksDone
+                showWaiting(target)
+                scheduleTargetRecheck(gen)
+                true
             }
         }
+    }
+
+    /**
+     * Re-check on a slow poll. Stop-after still fires at its deadline, which may
+     * be sooner than [TargetWait.WAIT_MS]; that tick stops before injecting.
+     */
+    private fun scheduleTargetRecheck(gen: Int) {
+        val params = AppStore.params.value
+        val wait = if (params.stopAfterMs > 0) {
+            val remain = params.stopAfterMs - (SystemClock.elapsedRealtime() - startElapsed)
+            if (remain <= 0L) {
+                stop()
+                return
+            }
+            remain.coerceAtMost(TargetWait.WAIT_MS)
+        } else {
+            TargetWait.WAIT_MS
+        }
+        main.postDelayed({ if (gen == generation) tick(gen) }, wait.coerceAtLeast(1L))
+    }
+
+    private fun showWaiting(target: TargetApp?) {
+        val label = target?.label?.trim().orEmpty().ifBlank { target?.packageName.orEmpty() }
+        val text = msg(R.string.status_waiting_app, label)
+        _status.update { it.copy(message = text, banner = text) }
+        notifyStatus(text)
+    }
+
+    private fun noteTargetUnchecked() {
+        targetUnverifiedSaid = true
+        val text = msg(R.string.status_target_unchecked)
+        _status.update { it.copy(message = text, banner = text) }
+        notifyStatus(text)
+    }
+
+    private fun notifyStatus(text: String) {
+        if (text.isEmpty() || text == lastNotifiedStatus) return
+        lastNotifiedStatus = text
+        AppStore.appContext?.let { ClickNotification.showRunning(it, text) }
     }
 
     private fun runClicks(
@@ -276,20 +391,23 @@ object ClickEngine {
         params: GlobalParams,
         done: Int,
         gapAfter: Long,
-        stopWhenDone: Boolean
+        stopWhenDone: Boolean,
+        itemIndex: Int
     ) {
         if (gen != generation || !_status.value.running) return
         if (done >= node.clickCount.coerceAtLeast(1)) {
+            heldClickDone = 0
             if (stopWhenDone) stop() else scheduleAfter(gen, gapAfter)
             return
         }
+        if (holdIfTargetBlocks(gen, itemIndex, done)) return
         val (x, y) = jitter(node.x, node.y, params)
         injectClick(x, y, node.tapDurationMs.coerceAtLeast(1L)) { outcome ->
             if (gen != generation) return@injectClick
             if (!applyOutcome(outcome, bump = true)) return@injectClick
             // No extra delay: injectors are strictly serial.
             // Next tap / interval waits only for completion + gapAfter.
-            runClicks(gen, node, params, done + 1, gapAfter, stopWhenDone)
+            runClicks(gen, node, params, done + 1, gapAfter, stopWhenDone, itemIndex)
         }
     }
 

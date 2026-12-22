@@ -7,6 +7,7 @@ import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
+import com.wusui.androidautoclick.engine.TargetApp
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +58,10 @@ object AppStore {
     private val _clickBackend = MutableStateFlow(ClickBackend.ACCESSIBILITY)
     val clickBackend: StateFlow<ClickBackend> = _clickBackend.asStateFlow()
 
+    /** Null means no target: a run injects exactly as it does without this gate. */
+    private val _targetApp = MutableStateFlow<TargetApp?>(null)
+    val targetApp: StateFlow<TargetApp?> = _targetApp.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -67,6 +72,31 @@ object AppStore {
         val savedLang = prefs?.getString("appLanguage", null)
         _language.value = com.wusui.androidautoclick.i18n.AppLang.fromTag(savedLang).tag
         _clickBackend.value = parseBackend(prefs?.getString("clickBackend", null))
+        _targetApp.value = loadTargetApp()
+    }
+
+    fun setTargetApp(app: TargetApp?) {
+        val clean = app?.let {
+            val pkg = it.packageName.trim()
+            if (pkg.isEmpty()) null else TargetApp(pkg, it.label.trim().ifBlank { pkg })
+        }
+        _targetApp.value = clean
+        prefs?.edit()?.apply {
+            if (clean == null) {
+                remove("targetPkg")
+                remove("targetLabel")
+            } else {
+                putString("targetPkg", clean.packageName)
+                putString("targetLabel", clean.label)
+            }
+        }?.apply()
+    }
+
+    private fun loadTargetApp(): TargetApp? {
+        val pkg = prefs?.getString("targetPkg", null)?.trim().orEmpty()
+        if (pkg.isEmpty()) return null
+        val label = prefs?.getString("targetLabel", null)?.trim().orEmpty().ifBlank { pkg }
+        return TargetApp(pkg, label)
     }
 
     fun setClickBackend(backend: ClickBackend) {

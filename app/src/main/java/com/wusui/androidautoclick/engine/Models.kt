@@ -46,6 +46,12 @@ data class TouchNode(
     val groupId: String? = null
 )
 
+/** Optional app that must be the resumed foreground app before clicks inject. */
+data class TargetApp(
+    val packageName: String,
+    val label: String
+)
+
 data class GlobalParams(
     /** Number of full cycles; -1 = infinite. */
     val cycleCount: Int = -1,
@@ -72,7 +78,9 @@ data class EngineStatus(
     val currentOrder: Int = 0,
     val cycleIndex: Int = 0,
     val lastError: String = "",
-    val message: String = ""
+    val message: String = "",
+    /** Short line on the control bar. Empty keeps the bar as it is today. */
+    val banner: String = ""
 ) {
     val active: Boolean get() = running
 }

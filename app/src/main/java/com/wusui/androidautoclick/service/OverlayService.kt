@@ -34,6 +34,8 @@ import android.widget.Toast
 import androidx.core.app.ServiceCompat
 import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
+import com.wusui.androidautoclick.data.LaunchableApps
+import com.wusui.androidautoclick.engine.TargetApp
 import com.wusui.androidautoclick.engine.ClickEngine
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.SessionType
@@ -406,10 +408,13 @@ class OverlayService : Service() {
     }
 
     private var lastBarKey = ""
-    private fun rebuildBarIfNeeded() {
+    private fun barStructureKey(): String {
         val st = ClickEngine.status.value
-        val key =
-            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
+        return "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}|${st.banner.hashCode()}"
+    }
+
+    private fun rebuildBarIfNeeded() {
+        val key = barStructureKey()
         if (key == lastBarKey) return
         // Animate only structure changes (expand / orientation / size), not play/record glyph flips
         val old = lastBarKey.split("|")
@@ -459,11 +464,7 @@ class OverlayService : Service() {
 
     private fun rebuildBar(animated: Boolean = false) {
         if (barAnimating && animated) return
-        val st = ClickEngine.status.value
-        val vertical = AppStore.barVertical.value
-        val sizeIdx = AppStore.barSize.value
-        lastBarKey =
-            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|$vertical|$sizeIdx"
+        lastBarKey = barStructureKey()
 
         val oldHost = barView
         if (animated && oldHost != null) {
@@ -606,7 +607,7 @@ class OverlayService : Service() {
             }
         }
 
-        val content: View = when {
+        val buttons: View = when {
             expanded && vertical -> ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 addView(row)
@@ -616,6 +617,24 @@ class OverlayService : Service() {
                 addView(row)
             }
             else -> row
+        }
+        val banner = ClickEngine.status.value.banner
+        val content: View = if (banner.isBlank()) {
+            buttons
+        } else {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(TextView(this@OverlayService).apply {
+                    text = banner
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.parseColor("#6E6E73"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setPadding(sdp(8), sdp(2), sdp(8), sdp(4))
+                    maxLines = 2
+                })
+                addView(buttons)
+            }
         }
 
         val host = DragShell(this).apply { addView(content) }
@@ -1218,6 +1237,63 @@ class OverlayService : Service() {
                 }
             }
             addView(jitterTv)
+            fun applyParamsFromFields() {
+                val cycles = etCycles.text.toString().let { raw ->
+                    if (raw.isBlank()) -1
+                    else (raw.toIntOrNull() ?: p.cycleCount).let { if (it <= 0) -1 else it }
+                }
+                val stop = etStop.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: p.stopAfterMs
+                val tap = etTap.text.toString().toLongOrNull()?.coerceAtLeast(1) ?: p.tapDurationMs
+                val swipe = etSwipe.text.toString().toLongOrNull()?.coerceIn(1L, 60_000L)
+                    ?: p.swipeDurationMs
+                AppStore.setParams(
+                    p.copy(
+                        cycleCount = cycles,
+                        stopAfterMs = stop,
+                        jitter = jitter,
+                        tapDurationMs = tap,
+                        swipeDurationMs = swipe
+                    )
+                )
+            }
+            val target = AppStore.targetApp.value
+            val targetLabel = target?.label?.ifBlank { target.packageName }
+                ?: s(R.string.params_target_none)
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.params_target_app)
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding(0, dp(8), 0, 0)
+            })
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.params_target_hint)
+                setTextColor(Color.parseColor("#6E6E73"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(0, dp(2), 0, dp(4))
+            })
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.params_target_current, targetLabel)
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(4), 0, dp(4))
+                setOnClickListener {
+                    applyParamsFromFields()
+                    showTargetAppPicker()
+                }
+            })
+            if (target != null) {
+                addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.params_target_clear)
+                    setTextColor(Color.parseColor("#FF3B30"))
+                    setPadding(0, dp(4), 0, dp(8))
+                    setOnClickListener {
+                        AppStore.setTargetApp(null)
+                        applyParamsFromFields()
+                        showParamsPopup()
+                    }
+                })
+            }
             addView(TextView(this@OverlayService).apply {
                 text = s(R.string.apply)
                 gravity = Gravity.CENTER
@@ -1226,27 +1302,65 @@ class OverlayService : Service() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setPadding(0, dp(8), 0, 0)
                 setOnClickListener {
-                    val cycles = etCycles.text.toString().let { raw ->
-                        if (raw.isBlank()) -1
-                        else (raw.toIntOrNull() ?: p.cycleCount).let { if (it <= 0) -1 else it }
-                    }
-                    val stop = etStop.text.toString().toLongOrNull()?.coerceAtLeast(0) ?: p.stopAfterMs
                     val tap = etTap.text.toString().toLongOrNull()?.coerceAtLeast(1) ?: p.tapDurationMs
-                    val swipe = etSwipe.text.toString().toLongOrNull()?.coerceIn(1L, 60_000L)
-                        ?: p.swipeDurationMs
-                    AppStore.setParams(
-                        p.copy(
-                            cycleCount = cycles,
-                            stopAfterMs = stop,
-                            jitter = jitter,
-                            tapDurationMs = tap,
-                            swipeDurationMs = swipe
-                        )
-                    )
+                    applyParamsFromFields()
                     dismissPopup()
                     toast(s(R.string.toast_params_applied, tap))
                 }
             })
+        }
+    }
+
+    private fun showTargetAppPicker() {
+        val apps = LaunchableApps.list(this)
+        val selected = AppStore.targetApp.value?.packageName
+        showPanel(s(R.string.params_target_pick)) {
+            addView(targetChoice(s(R.string.params_target_none), null, selected == null) {
+                AppStore.setTargetApp(null)
+                dismissPopup()
+                showParamsPopup()
+            })
+            if (apps.isEmpty()) {
+                addView(TextView(this@OverlayService).apply {
+                    text = s(R.string.params_target_empty)
+                    setTextColor(Color.parseColor("#6E6E73"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setPadding(0, dp(8), 0, 0)
+                })
+            }
+            apps.forEach { app ->
+                addView(targetChoice(app.label, app.packageName, app.packageName == selected) {
+                    AppStore.setTargetApp(TargetApp(app.packageName, app.label))
+                    dismissPopup()
+                    showParamsPopup()
+                })
+            }
+        }
+    }
+
+    private fun targetChoice(
+        label: String,
+        packageName: String?,
+        selected: Boolean,
+        onClick: () -> Unit
+    ): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+            setOnClickListener { onClick() }
+            addView(TextView(this@OverlayService).apply {
+                text = if (selected) "✓  $label" else label
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                if (selected) typeface = Typeface.DEFAULT_BOLD
+            })
+            if (!packageName.isNullOrBlank()) {
+                addView(TextView(this@OverlayService).apply {
+                    text = packageName
+                    setTextColor(Color.parseColor("#8E8E93"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                })
+            }
         }
     }
 

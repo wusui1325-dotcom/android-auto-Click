@@ -3,6 +3,7 @@ package com.wusui.androidautoclick.service
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import com.wusui.androidautoclick.engine.ClickEngine
 
 class ClickAccessibilityService : AccessibilityService() {
@@ -59,4 +60,28 @@ class ClickAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    /**
+     * Application-window packages, top-most first.
+     * The service can already see these windows (flagRetrieveInteractiveWindows);
+     * this does not request Usage Stats.
+     */
+    fun applicationPackagesTopFirst(): List<String> {
+        val wins = try {
+            windows
+        } catch (_: Exception) {
+            return emptyList()
+        } ?: return emptyList()
+        val out = ArrayList<String>(wins.size)
+        for (w in wins) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val pkg = try {
+                w.root?.packageName?.toString()
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            if (pkg.isNotBlank()) out.add(pkg)
+        }
+        return out
+    }
 }
