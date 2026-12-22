@@ -157,6 +157,15 @@
 <string name="node_tap_duration">Tap duration (ms, ≥1)</string>
     
 <string name="node_click_count">Taps per cycle</string>
+    <string name="nudge_hint">Nudge position (1 pixel)</string>
+    <string name="nudge_left">Left</string>
+    <string name="nudge_right">Right</string>
+    <string name="nudge_up">Up</string>
+    <string name="nudge_down">Down</string>
+    <string name="nudge_left_desc">Move left 1 pixel</string>
+    <string name="nudge_right_desc">Move right 1 pixel</string>
+    <string name="nudge_up_desc">Move up 1 pixel</string>
+    <string name="nudge_down_desc">Move down 1 pixel</string>
     <string name="node_x">X coordinate</string>
     <string name="node_y">Y coordinate</string>
     <string name="node_popup_coords">Coordinates X %1$s · Y %2$s</string>

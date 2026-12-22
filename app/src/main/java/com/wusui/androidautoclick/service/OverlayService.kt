@@ -65,6 +65,7 @@ import com.wusui.androidautoclick.overlay.NodePopupModel
 import com.wusui.androidautoclick.overlay.OffscreenEdge
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.PointCoordinates
+import com.wusui.androidautoclick.overlay.PointNudge
 import com.wusui.androidautoclick.overlay.PointRef
 import com.wusui.androidautoclick.overlay.ScreenAwake
 import com.wusui.androidautoclick.overlay.ScreenMetrics
@@ -2067,6 +2068,7 @@ class OverlayService : Service() {
             val (rY, etY) = fieldRow(s(R.string.node_y), PointCoordinates.formatStored(live.y))
             etY.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
             addView(rY)
+            addView(nudgePad(live.id))
             val (r1, etInterval) = fieldRow(intervalLabel, shownGap.toString())
             addView(r1)
             val (rTap, etTap) = fieldRow(s(R.string.node_tap_duration), live.tapDurationMs.toString())
@@ -2135,6 +2137,76 @@ class OverlayService : Service() {
                 })
             }
         }
+    }
+
+    /** Four 1px nudge controls for the long-pressed point. Popup stays open. */
+    private fun nudgePad(nodeId: String): LinearLayout {
+        val pad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        pad.addView(TextView(this).apply {
+            text = s(R.string.nudge_hint)
+            setTextColor(Color.parseColor("#6E6E73"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
+        })
+        pad.addView(nudgeButton(R.string.nudge_up, R.string.nudge_up_desc) {
+            nudgeNode(nodeId, 0f, -PointNudge.STEP_PX)
+        })
+        val mid = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        mid.addView(nudgeButton(R.string.nudge_left, R.string.nudge_left_desc) {
+            nudgeNode(nodeId, -PointNudge.STEP_PX, 0f)
+        })
+        mid.addView(nudgeButton(R.string.nudge_right, R.string.nudge_right_desc) {
+            nudgeNode(nodeId, PointNudge.STEP_PX, 0f)
+        })
+        pad.addView(mid)
+        pad.addView(nudgeButton(R.string.nudge_down, R.string.nudge_down_desc) {
+            nudgeNode(nodeId, 0f, PointNudge.STEP_PX)
+        })
+        return pad
+    }
+
+    private fun nudgeButton(labelRes: Int, descRes: Int, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = s(labelRes)
+            contentDescription = s(descRes)
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            minWidth = dp(56)
+            minHeight = touchPx()
+            setOnClickListener { onClick() }
+        }
+    }
+
+    /**
+     * Move only [nodeId] by 1px. Other points stay put. At the screen-frame
+     * edge that direction does nothing. Marker refresh follows [AppStore.nodes].
+     * Frame comes from #4 [ScreenMetrics.realSize].
+     */
+    private fun nudgeNode(nodeId: String, dx: Float, dy: Float) {
+        val live = AppStore.nodes.value.find { it.id == nodeId } ?: return
+        val (sw, sh) = screenSize()
+        val moved = PointNudge.applyTo(
+            AppStore.nodes.value.map { PointNudge.NamedPoint(it.id, it.x, it.y) },
+            nodeId,
+            dx,
+            dy,
+            sw,
+            sh
+        )
+        val next = moved.find { it.id == nodeId } ?: return
+        if (next.x == live.x && next.y == live.y) return
+        AppStore.moveNode(nodeId, next.x, next.y)
     }
 
     private fun showParamsPopup() {
