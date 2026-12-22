@@ -32,10 +32,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +52,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -62,6 +66,7 @@ import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.StartCountdown
 import com.wusui.androidautoclick.i18n.AppLang
 import com.wusui.androidautoclick.i18n.LocaleHelper
+import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.root.RootStatus
 import com.wusui.androidautoclick.service.OverlayService
@@ -112,6 +117,14 @@ internal fun HomeScreen() {
     var a11y by remember { mutableStateOf(PermissionHelper.isAccessibilityEnabled(context)) }
     var overlay by remember { mutableStateOf(PermissionHelper.canDrawOverlay(context)) }
     var pickType by rememberSaveable { mutableStateOf(false) }
+    var frameW by remember { mutableIntStateOf(0) }
+    var frameH by remember { mutableIntStateOf(0) }
+    val configuration = LocalConfiguration.current
+    fun refreshFrame() {
+        val (w, h) = ScreenMetrics.realSize(context)
+        frameW = w
+        frameH = h
+    }
     val overlayRunning by OverlayService.runningFlow.collectAsState()
     val sessionOpen by AppStore.sessionOpen.collectAsState()
     val liveNodes by AppStore.nodes.collectAsState()
@@ -157,10 +170,19 @@ internal fun HomeScreen() {
                 a11y = PermissionHelper.isAccessibilityEnabled(context)
                 overlay = PermissionHelper.canDrawOverlay(context)
                 RootClickBackend.refreshDetection()
+                refreshFrame()
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(
+        configuration.orientation,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+        configuration.densityDpi
+    ) {
+        refreshFrame()
     }
 
     val config = LocalConfiguration.current
@@ -210,6 +232,13 @@ internal fun HomeScreen() {
             usableH.value.roundToInt()
         )
         val twoPane = usableW.value.roundToInt() >= 640 && !metrics.shortHeight
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.current_screen_frame, frameW, frameH),
+            color = AppColors.secondary(),
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(20.dp))
 
         @Composable
         fun StartBlock(compact: Boolean) {

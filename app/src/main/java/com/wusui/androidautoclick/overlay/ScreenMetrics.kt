@@ -49,11 +49,16 @@ object ScreenMetrics {
     }
 
     /**
-     * Frame used to clamp a 1px point nudge. Prefer [Display.getRealSize]
-     * when it agrees in orientation with the context Configuration; otherwise
-     * use the configuration pixel size.
+     * Frame used to clamp a 1px point nudge. Same #4 reconciled size.
      */
     fun nudgeFrameSize(context: Context): Pair<Int, Int> = realSize(context)
+
+    /**
+     * Pixel frame the overlay uses for clamping. Same #4 [realSize]:
+     * if [Display.getRealSize] disagrees with configuration, the
+     * configuration frame wins.
+     */
+    fun clampFrame(context: Context): Pair<Int, Int> = realSize(context)
 
     fun screenSize(context: Context): ScreenSize {
         val (w, h) = realSize(context)

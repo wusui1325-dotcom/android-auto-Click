@@ -6,6 +6,7 @@
 
     
 <string name="version_line">%1$s · Floating controls</string>
+    <string name="current_screen_frame">Current screen %1$d×%2$d</string>
     
 <string name="section_permissions">Permissions</string>
     

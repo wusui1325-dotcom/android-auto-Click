@@ -79,6 +79,63 @@ object OverlayGeometry {
         return 1 to 1
     }
 
+    /** [android.content.res.Configuration.ORIENTATION_PORTRAIT] */
+    const val ORIENTATION_PORTRAIT = 1
+    /** [android.content.res.Configuration.ORIENTATION_LANDSCAPE] */
+    const val ORIENTATION_LANDSCAPE = 2
+
+    /**
+     * Frame the overlay clamps against, in screen pixels.
+     *
+     * Prefer [displayW]×[displayH] ([android.view.Display.getRealSize]) when
+     * that size agrees in orientation with [configOrientation]. If the display
+     * size is stale after a rotation, use the configuration frame instead of
+     * the leftover display pixels.
+     */
+    fun clampFrame(
+        displayW: Int,
+        displayH: Int,
+        configW: Int,
+        configH: Int,
+        configOrientation: Int
+    ): Pair<Int, Int> {
+        val landscape = isLandscapeConfiguration(configOrientation, configW, configH)
+        val displayValid = displayW > 0 && displayH > 0
+        val configValid = configW > 0 && configH > 0
+        if (displayValid && matchesOrientation(displayW, displayH, landscape)) {
+            return displayW to displayH
+        }
+        if (configValid && matchesOrientation(configW, configH, landscape)) {
+            return configW to configH
+        }
+        if (configValid) return orientSize(configW, configH, landscape)
+        if (displayValid) return orientSize(displayW, displayH, landscape)
+        return 1 to 1
+    }
+
+    private fun isLandscapeConfiguration(
+        configOrientation: Int,
+        configW: Int,
+        configH: Int
+    ): Boolean = when (configOrientation) {
+        ORIENTATION_LANDSCAPE -> true
+        ORIENTATION_PORTRAIT -> false
+        else -> configW > 0 && configH > 0 && configW > configH
+    }
+
+    private fun matchesOrientation(w: Int, h: Int, landscape: Boolean): Boolean {
+        if (w == h) return true
+        return (w > h) == landscape
+    }
+
+    private fun orientSize(w: Int, h: Int, landscape: Boolean): Pair<Int, Int> {
+        val a = w.coerceAtLeast(1)
+        val b = h.coerceAtLeast(1)
+        val short = minOf(a, b)
+        val long = maxOf(a, b)
+        return if (landscape) long to short else short to long
+    }
+
     fun offsetFromLocation(
         locationX: Int,
         locationY: Int,
