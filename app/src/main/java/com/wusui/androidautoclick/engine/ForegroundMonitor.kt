@@ -4,6 +4,7 @@ import android.os.SystemClock
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.service.ClickAccessibilityService
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -21,6 +22,9 @@ import java.util.concurrent.atomic.AtomicInteger
 object ForegroundMonitor {
     private val refreshing = AtomicBoolean(false)
     private val epoch = AtomicInteger(0)
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "foreground-app").apply { isDaemon = true }
+    }
 
     @Volatile
     private var cached: ForegroundSnapshot? = null
@@ -63,18 +67,21 @@ object ForegroundMonitor {
     private fun refreshAsync(useRoot: Boolean) {
         if (!refreshing.compareAndSet(false, true)) return
         val token = epoch.get()
-        Thread({
-            val snap = try {
-                query(useRoot)
-            } catch (_: Exception) {
-                ForegroundSnapshot.Unknown
+        executor.execute {
+            try {
+                val snap = try {
+                    query(useRoot)
+                } catch (_: Exception) {
+                    ForegroundSnapshot.Unknown
+                }
+                if (token == epoch.get()) {
+                    cached = snap
+                    cachedAtElapsed = SystemClock.elapsedRealtime()
+                }
+            } finally {
+                refreshing.set(false)
             }
-            if (token == epoch.get()) {
-                cached = snap
-                cachedAtElapsed = SystemClock.elapsedRealtime()
-            }
-            refreshing.set(false)
-        }, "foreground-app").apply { isDaemon = true }.start()
+        }
     }
 
     private fun query(useRoot: Boolean): ForegroundSnapshot {

@@ -181,12 +181,12 @@ class OverlayService : Service() {
                 releaseKeepSession()
                 return
             }
-            updatePlayGlyph()
             if (markersDirty && !draggingMarker) {
                 markersDirty = false
                 refreshMarkers()
             }
-            mainHandler.postDelayed(this, 400)
+            val nextDelay = if (markersDirty) 400L else 1_500L
+            mainHandler.postDelayed(this, nextDelay)
         }
     }
 
@@ -225,12 +225,20 @@ class OverlayService : Service() {
                 AppStore.deleteMode,
                 AppStore.barVertical,
                 AppStore.barSize,
-                ClickEngine.status
-            ) { _, _, _, _ -> }
+                AppStore.pointsLocked,
+                ClickEngine.status.map { Triple(it.running, it.paused, it.recording) }.distinctUntilChanged()
+            ) { _, _, _, _, _ -> }
                 .collect {
                     rebuildBarIfNeeded()
-                    refreshStatusLine()
                     syncKeepScreenOn()
+                }
+        }
+        scope?.launch {
+            ClickEngine.status
+                .map { arrayOf(it.running, it.paused, it.countingDown, it.countdownSec, it.nextOrder, it.remainingPoints, it.banner, it.lastError, it.message).contentHashCode() }
+                .distinctUntilChanged()
+                .collect {
+                    refreshStatusLine()
                     toastEngineError()
                     toastRunStopSummary()
                 }
@@ -239,7 +247,7 @@ class OverlayService : Service() {
             var langReady = false
             AppStore.language.collect {
                 if (!langReady) { langReady = true; return@collect }
-                ClickNotification.ensureChannel(this@OverlayService)
+                ClickNotification.ensureChannel(this@OverlayService, force = true)
                 startFg()
                 lastBarKey = ""
                 rebuildBar(animated = true)
@@ -292,6 +300,7 @@ class OverlayService : Service() {
             lastScreenH = sh
             lastDensityDpi = dpi
             lastRotation = rot
+            ClickEngine.invalidateFrameCache()
             RootClickBackend.notifyScreenSize(sw, sh, rot)
             dismissPopup()
             rotatedDuringGesture = true
@@ -321,6 +330,7 @@ class OverlayService : Service() {
             lastScreenH = sh
             lastDensityDpi = dpi
             lastRotation = rot
+            ClickEngine.invalidateFrameCache()
             RootClickBackend.notifyScreenSize(sw, sh, rot)
             dismissPopup()
             rotatedDuringGesture = true
@@ -336,7 +346,8 @@ class OverlayService : Service() {
                 lastScreenH = sh
                 lastDensityDpi = dpi
                 lastRotation = rot
-                RootClickBackend.notifyScreenSize(sw, sh, rot)
+                ClickEngine.invalidateFrameCache()
+            RootClickBackend.notifyScreenSize(sw, sh, rot)
                 dismissPopup()
             }
             if (bv != null && bp != null && anchorReady) {
@@ -405,7 +416,7 @@ class OverlayService : Service() {
             barCenterY += dy
             params.x += dx
             params.y += dy
-            windowManager.updateViewLayout(view, params)
+            try { if (view.isAttachedToWindow) windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
             syncAnchor(sw, sh)
         } catch (_: Exception) {
         }

@@ -88,23 +88,10 @@ fun FirstRunCard() {
     val dismissed by AppStore.orientationHintDismissed.collectAsState()
     if (dismissed) return
     SettingsCard {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                stringResource(R.string.first_run_title),
-                color = AppColors.text(),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.first_run_body),
-                color = AppColors.secondary(),
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-        }
         SettingsRow(
-            title = stringResource(R.string.first_run_dismiss),
+            title = stringResource(R.string.first_run_title),
+            helpText = stringResource(R.string.first_run_body),
+            trailing = stringResource(R.string.first_run_dismiss),
             showArrow = true,
             onClick = { AppStore.dismissOrientationHint() }
         )
@@ -116,160 +103,126 @@ fun RadarSection() {
     val context = LocalContext.current
     val nodes by AppStore.nodes.collectAsState()
     val (sw, sh) = rememberLiveScreen()
-    val ordered = nodes.sortedBy { it.order }
+    val ordered = remember(nodes) { nodes.sortedBy { it.order } }
     SettingsGroup(SettingsOrder.RADAR) {
-    if (sw <= 1 || sh <= 1) {
-        SectionLabel(stringResource(R.string.section_radar))
-        SettingsCard {
-            SettingsRow(title = stringResource(R.string.screen_reading))
-        }
-        return@SettingsGroup
-    }
-    val screen = ScreenSize(sw, sh)
-    val marks = OverlayGeometry.marksOutside(
-        ordered.map { PointRef(it.id, it.order, it.x, it.y) },
-        screen
-    )
-    val markById = marks.associateBy { it.id }
-    val off = marks.size
-    SectionLabel(
-        text = if (off > 0) stringResource(R.string.radar_off_title, off) else stringResource(R.string.section_radar),
-        emphasize = off > 0
-    )
-    SettingsCard {
-        when {
-            ordered.isEmpty() -> {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Text(
-                        stringResource(R.string.radar_empty_title),
-                        color = AppColors.text(),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.radar_empty_body),
-                        color = AppColors.secondary(),
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                }
+        if (sw <= 1 || sh <= 1) {
+            SectionLabel(stringResource(R.string.section_radar))
+            SettingsCard {
+                SettingsRow(title = stringResource(R.string.screen_reading))
             }
-            else -> {
-                if (off == 0) {
-                    Text(
-                        stringResource(R.string.radar_all_inside, ordered.size),
-                        color = AppColors.secondary(),
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                } else {
-                    Text(
-                        stringResource(R.string.radar_off_body),
-                        color = AppColors.secondary(),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            return@SettingsGroup
+        }
+        val screen = ScreenSize(sw, sh)
+        val marks = remember(ordered, sw, sh) {
+            OverlayGeometry.marksOutside(
+                ordered.map { PointRef(it.id, it.order, it.x, it.y) },
+                screen
+            )
+        }
+        val markById = remember(marks) { marks.associateBy { it.id } }
+        val off = marks.size
+        SectionLabel(
+            text = if (off > 0) stringResource(R.string.radar_off_title, off) else stringResource(R.string.section_radar),
+            emphasize = off > 0,
+            helpText = if (off > 0) stringResource(R.string.radar_off_body) else stringResource(R.string.radar_empty_body)
+        )
+        SettingsCard {
+            when {
+                ordered.isEmpty() -> {
+                    SettingsRow(
+                        title = stringResource(R.string.radar_empty_title),
+                        helpText = stringResource(R.string.radar_empty_body)
                     )
                 }
-                ordered.forEach { node ->
-                    val mark = markById[node.id]
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(
-                                        R.string.radar_point_line,
-                                        node.order,
-                                        stringResource(kindLabel(node.kind))
-                                    ),
-                                    color = AppColors.text(),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                val coord = stringResource(R.string.radar_point_xy, node.x.toInt(), node.y.toInt())
-                                val where = if (mark == null) {
-                                    coord
-                                } else {
-                                    coord + " · " + stringResource(
-                                        R.string.radar_point_off,
-                                        stringResource(edgeLabel(mark.edge)),
-                                        mark.overflowPx
+                else -> {
+                    if (off == 0) {
+                        SettingsRow(
+                            title = stringResource(R.string.radar_all_inside, ordered.size)
+                        )
+                    }
+                    ordered.forEach { node ->
+                        val mark = markById[node.id]
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(
+                                            R.string.radar_point_line,
+                                            node.order,
+                                            stringResource(kindLabel(node.kind))
+                                        ),
+                                        color = AppColors.text(),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    val coord = stringResource(R.string.radar_point_xy, node.x.toInt(), node.y.toInt())
+                                    val where = if (mark == null) {
+                                        coord
+                                    } else {
+                                        coord + " · " + stringResource(
+                                            R.string.radar_point_off,
+                                            stringResource(edgeLabel(mark.edge)),
+                                            mark.overflowPx
+                                        )
+                                    }
+                                    Text(where, color = AppColors.secondary(), fontSize = 12.sp, lineHeight = 16.sp)
+                                }
+                                if (mark != null) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        stringResource(R.string.action_pull_one),
+                                        color = AppColors.text(),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clickable {
+                                                val moved = AppStore.pullNodeOnto(node.id, sw, sh)
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.toast_pulled, if (moved) 1 else 0),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
                                     )
                                 }
-                                Text(where, color = AppColors.secondary(), fontSize = 12.sp, lineHeight = 16.sp)
-                            }
-                            if (mark != null) {
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    stringResource(R.string.action_pull_one),
-                                    color = AppColors.text(),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clickable {
-                                        val moved = AppStore.pullNodeOnto(node.id, sw, sh)
-                                        Toast.makeText(
-                                            context,
-                                            context.getString(R.string.toast_pulled, if (moved) 1 else 0),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                )
                             }
                         }
                     }
-                }
-                if (off > 0) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        val source = AppStore.reflowSource(sw, sh)
-                        if (source != null) {
-                            Text(
-                                stringResource(R.string.reflow_hint),
-                                color = AppColors.secondary(),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
-                            Spacer(Modifier.height(8.dp))
+                    if (off > 0) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            val source = AppStore.reflowSource(sw, sh)
+                            if (source != null) {
+                                ActionButton(
+                                    label = stringResource(R.string.action_reflow),
+                                    onClick = {
+                                        val ok = AppStore.reflowPointsTo(sw, sh)
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(if (ok) R.string.toast_reflowed else R.string.toast_reflow_skip),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
                             ActionButton(
-                                label = stringResource(R.string.action_reflow),
+                                label = stringResource(R.string.action_pull_all),
                                 onClick = {
-                                    val ok = AppStore.reflowPointsTo(sw, sh)
+                                    val n = AppStore.pullAllOnto(sw, sh)
                                     Toast.makeText(
                                         context,
-                                        context.getString(if (ok) R.string.toast_reflowed else R.string.toast_reflow_skip),
+                                        context.getString(R.string.toast_pulled, n),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
                             )
-                            Spacer(Modifier.height(8.dp))
-                        } else {
-                            Text(
-                                stringResource(R.string.reflow_unavailable),
-                                color = AppColors.secondary(),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
-                            Spacer(Modifier.height(8.dp))
                         }
-                        ActionButton(
-                            label = stringResource(R.string.action_pull_all),
-                            onClick = {
-                                val n = AppStore.pullAllOnto(sw, sh)
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.toast_pulled, n),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
                     }
                 }
             }
         }
-    }
     }
 }
 
@@ -277,33 +230,29 @@ fun RadarSection() {
 fun RhythmSection() {
     val context = LocalContext.current
     SettingsGroup(SettingsOrder.RHYTHMS) {
-    SectionLabel(stringResource(R.string.section_rhythms))
-    Text(
-        stringResource(R.string.rhythm_hint),
-        color = AppColors.secondary(),
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-    )
-    SettingsCard {
-        ClickPresets.all.forEach { preset ->
-            val title = stringResource(presetTitle(preset.id))
-            SettingsRow(
-                title = title,
-                subtitle = stringResource(presetSubtitle(preset.id)),
-                trailing = stringResource(R.string.apply),
-                showArrow = true,
-                onClick = {
-                    AppStore.applyPreset(preset)
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.toast_preset, title),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            )
+        SectionLabel(
+            text = stringResource(R.string.section_rhythms),
+            helpText = stringResource(R.string.rhythm_hint)
+        )
+        SettingsCard {
+            ClickPresets.all.forEach { preset ->
+                val title = stringResource(presetTitle(preset.id))
+                SettingsRow(
+                    title = title,
+                    helpText = stringResource(presetSubtitle(preset.id)),
+                    trailing = stringResource(R.string.apply),
+                    showArrow = true,
+                    onClick = {
+                        AppStore.applyPreset(preset)
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_preset, title),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+            }
         }
-    }
     }
 }
 
@@ -311,117 +260,101 @@ fun RhythmSection() {
 fun SchemeSection() {
     val context = LocalContext.current
     val schemes by AppStore.schemes.collectAsState()
-    val names = schemes.keys.sorted()
+    val names = remember(schemes) { schemes.keys.sorted() }
     val overlayRunning by OverlayService.runningFlow.collectAsState()
     SettingsGroup(SettingsOrder.SCHEMES) {
-    SectionLabel(stringResource(R.string.section_schemes_home))
-    SettingsCard {
-        if (names.isEmpty()) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(
-                    stringResource(R.string.scheme_empty_title),
-                    color = AppColors.text(),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium
+        SectionLabel(stringResource(R.string.section_schemes_home))
+        SettingsCard {
+            if (names.isEmpty()) {
+                SettingsRow(
+                    title = stringResource(R.string.scheme_empty_title),
+                    helpText = stringResource(R.string.scheme_empty_body)
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.scheme_empty_body),
-                    color = AppColors.secondary(),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
-            }
-        } else {
-            names.forEach { name ->
-                val scheme = schemes[name] ?: return@forEach
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(name, color = AppColors.text(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(2.dp))
+            } else {
+                names.forEach { name ->
+                    val scheme = schemes[name] ?: return@forEach
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, color = AppColors.text(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                stringResource(R.string.scheme_meta, scheme.type.label(), scheme.nodes.size),
+                                color = AppColors.secondary(),
+                                fontSize = 12.sp
+                            )
+                        }
                         Text(
-                            stringResource(R.string.scheme_meta, scheme.type.label(), scheme.nodes.size),
-                            color = AppColors.secondary(),
-                            fontSize = 12.sp
+                            stringResource(R.string.scheme_load),
+                            color = AppColors.text(),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clickable {
+                                    if (AppStore.useScheme(name)) {
+                                        val msg = if (overlayRunning) {
+                                            context.getString(R.string.toast_loaded, name)
+                                        } else {
+                                            context.getString(R.string.scheme_loaded_idle, name)
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                        )
+                        Text(
+                            stringResource(R.string.action_delete),
+                            color = AppColors.danger,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clickable {
+                                    AppStore.deleteScheme(name)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.toast_scheme_deleted, name),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
                         )
                     }
-                    Text(
-                        stringResource(R.string.scheme_load),
-                        color = AppColors.text(),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clickable {
-                                if (AppStore.useScheme(name)) {
-                                    val msg = if (overlayRunning) {
-                                        context.getString(R.string.toast_loaded, name)
-                                    } else {
-                                        context.getString(R.string.scheme_loaded_idle, name)
-                                    }
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
-                    )
-                    Text(
-                        stringResource(R.string.action_delete),
-                        color = AppColors.danger,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clickable {
-                                AppStore.deleteScheme(name)
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.toast_scheme_deleted, name),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
-                    )
                 }
             }
         }
-    }
     }
 }
 
 @Composable
 fun GuideSection() {
     SettingsGroup(SettingsOrder.GUIDE) {
-    SectionLabel(stringResource(R.string.section_guide))
-    SettingsCard {
-        SettingsRow(
-            title = stringResource(R.string.guide_rotate_title),
-            subtitle = stringResource(R.string.guide_rotate_body),
-            paragraph = true
-        )
-        SettingsRow(
-            title = stringResource(R.string.guide_find_title),
-            subtitle = stringResource(R.string.guide_find_body),
-            paragraph = true
-        )
-        SettingsRow(
-            title = stringResource(R.string.guide_bar_title),
-            subtitle = stringResource(R.string.guide_bar_body),
-            paragraph = true
-        )
-        SettingsRow(
-            title = stringResource(R.string.guide_record_title),
-            subtitle = stringResource(R.string.guide_record_body),
-            paragraph = true
-        )
-        SettingsRow(
-            title = stringResource(R.string.guide_root_title),
-            subtitle = stringResource(R.string.guide_root_body),
-            paragraph = true
-        )
-    }
+        SectionLabel(stringResource(R.string.section_guide))
+        SettingsCard {
+            SettingsRow(
+                title = stringResource(R.string.guide_rotate_title),
+                helpText = stringResource(R.string.guide_rotate_body)
+            )
+            SettingsRow(
+                title = stringResource(R.string.guide_find_title),
+                helpText = stringResource(R.string.guide_find_body)
+            )
+            SettingsRow(
+                title = stringResource(R.string.guide_bar_title),
+                helpText = stringResource(R.string.guide_bar_body)
+            )
+            SettingsRow(
+                title = stringResource(R.string.guide_record_title),
+                helpText = stringResource(R.string.guide_record_body)
+            )
+            SettingsRow(
+                title = stringResource(R.string.guide_root_title),
+                helpText = stringResource(R.string.guide_root_body)
+            )
+        }
     }
 }
 
@@ -430,12 +363,13 @@ fun RecenterRow(overlayRunning: Boolean) {
     val context = LocalContext.current
     SettingsRow(
         title = stringResource(R.string.action_recenter_bar),
-        subtitle = if (overlayRunning) {
+        helpText = if (overlayRunning) {
             stringResource(R.string.recenter_sub)
         } else {
             stringResource(R.string.recenter_need_bar)
         },
         showArrow = overlayRunning,
+        muted = !overlayRunning,
         onClick = if (overlayRunning) {
             {
                 context.startService(

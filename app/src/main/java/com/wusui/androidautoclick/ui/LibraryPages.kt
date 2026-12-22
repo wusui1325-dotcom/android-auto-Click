@@ -26,11 +26,11 @@ import com.wusui.androidautoclick.content.Placement
 import com.wusui.androidautoclick.content.SchemeCodec
 import com.wusui.androidautoclick.content.SchemeLibrary
 import com.wusui.androidautoclick.content.SessionPlans
+import com.wusui.androidautoclick.content.StarterRecipes
 import com.wusui.androidautoclick.content.UnsavedWork
 import com.wusui.androidautoclick.content.applyReplacesLive
 import com.wusui.androidautoclick.content.loadReplacesLive
 import com.wusui.androidautoclick.content.mustConfirmReplace
-import com.wusui.androidautoclick.content.StarterRecipes
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.ClickEngine
@@ -51,7 +51,8 @@ internal fun RecipePage(
     recipeKey: String,
     onBack: () -> Unit,
     onFlash: (String, Boolean) -> Unit,
-    startOverlay: () -> Unit
+    startOverlay: () -> Unit,
+    applySafeDrawing: Boolean = true
 ) {
     val context = LocalContext.current
     val id = StarterRecipes.Id.fromKey(recipeKey)
@@ -72,7 +73,9 @@ internal fun RecipePage(
 
     PageScaffold(
         title = if (id == null) stringResource(R.string.xp_section_recipes) else stringResource(recipeTitleRes(id)),
-        onBack = onBack
+        onBack = onBack,
+        helpText = id?.let { stringResource(recipeSubRes(it)) },
+        applySafeDrawing = applySafeDrawing
     ) {
         if (id == null) {
             SettingsCard {
@@ -80,7 +83,6 @@ internal fun RecipePage(
             }
             return@PageScaffold
         }
-        Intro(stringResource(recipeSubRes(id)))
         if (draft == null) {
             SettingsCard {
                 SettingsRow(
@@ -304,7 +306,8 @@ internal fun SchemePage(
     onBack: () -> Unit,
     onRenamed: (String) -> Unit,
     onFlash: (String, Boolean) -> Unit,
-    startOverlay: () -> Unit
+    startOverlay: () -> Unit,
+    applySafeDrawing: Boolean = true
 ) {
     val context = LocalContext.current
     val schemes by AppStore.schemes.collectAsState()
@@ -324,7 +327,11 @@ internal fun SchemePage(
     var feedbackError by remember(name) { mutableStateOf(false) }
     val heldUndo = AppStore.peekUndo()?.takeIf { it.name == name && scheme == null }
 
-    PageScaffold(title = scheme?.name ?: heldUndo?.name ?: stringResource(R.string.xp_section_library), onBack = onBack) {
+    PageScaffold(
+        title = scheme?.name ?: heldUndo?.name ?: stringResource(R.string.xp_section_library),
+        onBack = onBack,
+        applySafeDrawing = applySafeDrawing
+    ) {
         if (banner.isNotBlank()) {
             SettingsCard {
                 SettingsRow(title = banner, trailing = stringResource(R.string.xp_dismiss), showArrow = true) {
@@ -338,7 +345,7 @@ internal fun SchemePage(
                 SettingsCard {
                     SettingsRow(
                         title = stringResource(R.string.xp_undo_title, heldUndo.name),
-                        subtitle = stringResource(R.string.xp_undo_body)
+                        helpText = stringResource(R.string.xp_undo_body)
                     )
                     PaddedAction(stringResource(R.string.xp_undo)) {
                         val snapshot = AppStore.peekUndo() ?: return@PaddedAction
@@ -378,7 +385,7 @@ internal fun SchemePage(
                 title = stringResource(scheme.type.labelRes()),
                 subtitle = paramsLine(scheme.params)
             )
-            if (scheme.nodes.any { it.kind != com.wusui.androidautoclick.engine.NodeKind.CLICK }) {
+            if (scheme.nodes.any { it.kind != NodeKind.CLICK }) {
                 SettingsRow(title = stringResource(R.string.xp_swipe_ms, scheme.params.swipeDurationMs))
             }
             val outside = Placement.outsideCount(scheme.nodes, width, height)
@@ -626,14 +633,22 @@ private sealed interface ImportPhase {
 }
 
 @Composable
-internal fun ImportPage(onBack: () -> Unit, onDone: (String) -> Unit) {
+internal fun ImportPage(
+    onBack: () -> Unit,
+    onDone: (String) -> Unit,
+    applySafeDrawing: Boolean = true
+) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
     var phase by remember { mutableStateOf<ImportPhase>(ImportPhase.Idle) }
     var committed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    PageScaffold(stringResource(R.string.xp_import_title), onBack) {
-        Intro(stringResource(R.string.xp_import_intro))
+    PageScaffold(
+        title = stringResource(R.string.xp_import_title),
+        onBack = onBack,
+        helpText = stringResource(R.string.xp_import_intro),
+        applySafeDrawing = applySafeDrawing
+    ) {
         SettingsCard {
             LineField(
                 text,
@@ -724,19 +739,26 @@ private fun importDoneText(context: Context, ok: SchemeCodec.Import.Ok): String 
 }
 
 @Composable
-internal fun ExportPage(onBack: () -> Unit) {
+internal fun ExportPage(
+    onBack: () -> Unit,
+    applySafeDrawing: Boolean = true
+) {
     val context = LocalContext.current
     val schemes by AppStore.schemes.collectAsState()
     val text = remember(schemes) { AppStore.exportText() }
     var feedback by remember { mutableStateOf("") }
-    PageScaffold(stringResource(R.string.xp_export_title), onBack) {
+    PageScaffold(
+        title = stringResource(R.string.xp_export_title),
+        onBack = onBack,
+        helpText = stringResource(R.string.xp_export_intro),
+        applySafeDrawing = applySafeDrawing
+    ) {
         if (schemes.isEmpty()) {
             SettingsCard {
                 SettingsRow(title = stringResource(R.string.xp_export_empty))
             }
             return@PageScaffold
         }
-        Intro(stringResource(R.string.xp_export_intro))
         SettingsCard {
             SelectionContainer {
                 Text(

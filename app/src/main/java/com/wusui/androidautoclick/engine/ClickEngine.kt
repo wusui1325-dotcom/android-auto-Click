@@ -71,6 +71,27 @@ object ClickEngine {
     /** True only while a full start() loop is playing. Step injects one point. */
     private var loopPlayback = false
 
+    private var cachedPlanSource: List<TouchNode>? = null
+    private var cachedPlan: List<PlaybackPlan.PlayItem> = emptyList()
+    private var cachedFrame: ScreenSize? = null
+    private var cachedFrameAt = 0L
+    private var lastNotifKey = ""
+    private var lastNotifAt = 0L
+
+    fun invalidateFrameCache() {
+        cachedFrame = null
+        cachedFrameAt = 0L
+    }
+
+    private fun cachedPlayItems(): List<PlaybackPlan.PlayItem> {
+        val ordered = AppStore.orderedNodes()
+        if (ordered === cachedPlanSource) return cachedPlan
+        val built = PlaybackPlan.build(ordered)
+        cachedPlan = built
+        cachedPlanSource = ordered
+        return built
+    }
+
     private val stepRun = StepPlayback(
         schedule = { delayMs, action ->
             val gen = generation
@@ -111,7 +132,7 @@ object ClickEngine {
             setError(msg(R.string.err_root_denied))
             return false
         }
-        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        val items = cachedPlayItems()
         if (items.isEmpty()) {
             setError(msg(R.string.err_no_points))
             return false
@@ -137,6 +158,9 @@ object ClickEngine {
         loopPlayback = true
         stepRun.reset()
         ForegroundMonitor.clear()
+        invalidateFrameCache()
+        lastNotifKey = ""
+        lastNotifAt = 0L
         startElapsed = SystemClock.elapsedRealtime()
         startWallMs = System.currentTimeMillis()
         playbackFromOverlay = fromOverlay
@@ -312,7 +336,7 @@ object ClickEngine {
             setError(msg(R.string.err_root_denied))
             return StepPlayback.Result.BUSY
         }
-        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        val items = cachedPlayItems()
         if (items.isEmpty()) {
             setError(msg(R.string.err_no_points))
             return StepPlayback.Result.EMPTY
@@ -358,7 +382,7 @@ object ClickEngine {
 
         fun armStep() {
             if (gen != generation || !_status.value.running) return
-            val latest = PlaybackPlan.build(AppStore.orderedNodes())
+            val latest = cachedPlayItems()
             if (latest.isEmpty()) {
                 stop(); return
             }
@@ -606,7 +630,7 @@ object ClickEngine {
         } else if (ClickAccessibilityService.instance == null) {
             setError(msg(R.string.err_a11y_disconnected)); stop(); return
         }
-        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        val items = cachedPlayItems()
         if (index !in items.indices) {
             stepRun.stop()
             pauseAfterStep(finished = true)
@@ -701,7 +725,7 @@ object ClickEngine {
         if (pendingDecision == null && holdIfTargetBlocks(gen, clicksDone = 0)) return
         val resumeDone = heldClickDone
         heldClickDone = 0
-        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        val items = cachedPlayItems()
         var nextCursor = cursor
         val decision = pendingDecision ?: run {
             val (advancedCursor, advanced) = PlaybackPlan.advance(cursor, items, params.cycleCount)
@@ -725,9 +749,8 @@ object ClickEngine {
                     finish(StopReason.ERROR, finishedAllCycles = false)
                     return
                 }
-                val playItems = PlaybackPlan.build(AppStore.orderedNodes())
-                playbackPointTotal = playItems.size
-                val step = playItems.indexOfFirst { it.node.id == item.node.id }
+                playbackPointTotal = items.size
+                val step = items.indexOfFirst { it.node.id == item.node.id }
                 playbackPointIndex = if (step >= 0) step + 1 else null
                 val unchecked = targetUnverifiedSaid &&
                     AppStore.targetApp.value != null &&
@@ -850,7 +873,7 @@ object ClickEngine {
      * The bar reads [EngineStatus.nextOrder] / [EngineStatus.remainingPoints].
      */
     private fun publishUpcoming(finishedIndex: Int, cycle: Int) {
-        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        val items = cachedPlayItems()
         val snap = RunProgress.afterPointFinished(
             orders = items.map { it.node.order },
             finishedIndex = finishedIndex,
@@ -873,7 +896,7 @@ object ClickEngine {
     /** After the play-list point that just ran. [playIndex] already points past it. */
     private fun notePointFinished() {
         if (!_status.value.running) return
-        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        val items = cachedPlayItems()
         val finished = items.indexOfLast { it.node.id in cursor.playedIds }
         publishUpcoming(finishedIndex = finished, cycle = cursor.cycleIndex)
     }
@@ -923,21 +946,27 @@ object ClickEngine {
     fun refreshStatusNotification() {
         val ctx = AppStore.appContext ?: return
         val st = _status.value
+        val now = SystemClock.elapsedRealtime()
+        fun emitRunning(key: String, body: String, throttle: Boolean = false) {
+            if (key == lastNotifKey) return
+            if (throttle && now - lastNotifAt < 500L && lastNotifKey.startsWith("pt:")) return
+            lastNotifKey = key
+            lastNotifAt = now
+            ClickNotification.showRunning(ctx, body)
+            ClickNotification.updateForeground(ctx, body)
+        }
         if (st.running && st.banner.isNotBlank()) {
-            ClickNotification.showRunning(ctx, st.banner)
-            ClickNotification.updateForeground(ctx, st.banner)
+            emitRunning("banner:${st.banner}", st.banner)
             return
         }
         if (st.running && st.paused) {
             val body = msg(R.string.status_paused)
-            ClickNotification.showRunning(ctx, body)
-            ClickNotification.updateForeground(ctx, body)
+            emitRunning("paused:$body", body)
             return
         }
         if (st.running && st.countingDown && st.countdownSec > 0) {
             val body = st.message.ifBlank { msg(R.string.status_countdown, st.countdownSec) }
-            ClickNotification.showRunning(ctx, body)
-            ClickNotification.updateForeground(ctx, body)
+            emitRunning("cd:${st.countdownSec}:$body", body)
             return
         }
         when (val decision = PlaybackNotificationText.decide(
@@ -948,19 +977,21 @@ object ClickEngine {
         )) {
             is PlaybackNotificationText.Decision.Point -> {
                 val body = ClickNotification.progressText(ctx, decision)
-                ClickNotification.showRunning(ctx, body)
-                ClickNotification.updateForeground(ctx, body)
+                emitRunning("pt:${decision.index}/${decision.total}", body, throttle = true)
             }
             PlaybackNotificationText.Decision.Recording,
             PlaybackNotificationText.Decision.Idle -> {
                 val body = ClickNotification.progressText(ctx, decision)
+                val key = "idle:${st.recording}:$body"
+                if (key == lastNotifKey) return
+                lastNotifKey = key
+                lastNotifAt = now
                 ClickNotification.cancel(ctx)
                 ClickNotification.updateForeground(ctx, body)
             }
             PlaybackNotificationText.Decision.Pending -> {
                 val body = msg(R.string.status_running)
-                ClickNotification.showRunning(ctx, body)
-                ClickNotification.updateForeground(ctx, body)
+                emitRunning("pending:$body", body)
             }
         }
     }
@@ -1040,10 +1071,17 @@ object ClickEngine {
         )
 
     private fun currentFrameOrNull(): ScreenSize? {
+        val now = SystemClock.elapsedRealtime()
+        val hit = cachedFrame
+        if (hit != null && now - cachedFrameAt < 800L) return hit
         val ctx = AppStore.appContext ?: return null
         return try {
             val frame = ScreenMetrics.currentFrame(ctx)
-            if (frame.width > 0 && frame.height > 0) frame else null
+            if (frame.width > 0 && frame.height > 0) {
+                cachedFrame = frame
+                cachedFrameAt = now
+                frame
+            } else null
         } catch (_: Exception) {
             null
         }
@@ -1053,15 +1091,11 @@ object ClickEngine {
         if (!params.jitter) return x to y
         val jx = x + Random.nextInt(-8, 9)
         val jy = y + Random.nextInt(-8, 9)
-        val ctx = AppStore.appContext
-        if (ctx != null) {
-            try {
-                val (sw, sh) = ScreenMetrics.realSize(ctx)
-                val maxX = (sw - 1).coerceAtLeast(0).toFloat()
-                val maxY = (sh - 1).coerceAtLeast(0).toFloat()
-                return jx.coerceIn(0f, maxX) to jy.coerceIn(0f, maxY)
-            } catch (_: Exception) {
-            }
+        val frame = currentFrameOrNull()
+        if (frame != null) {
+            val maxX = (frame.width - 1).coerceAtLeast(0).toFloat()
+            val maxY = (frame.height - 1).coerceAtLeast(0).toFloat()
+            return jx.coerceIn(0f, maxX) to jy.coerceIn(0f, maxY)
         }
         return jx.coerceAtLeast(0f) to jy.coerceAtLeast(0f)
     }

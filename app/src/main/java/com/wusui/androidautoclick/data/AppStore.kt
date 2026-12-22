@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Live session + saved schemes. Replaces the old SettingsRepository pile.
@@ -48,6 +51,17 @@ object AppStore {
 
     private val _nodes = MutableStateFlow<List<TouchNode>>(emptyList())
     val nodes: StateFlow<List<TouchNode>> = _nodes.asStateFlow()
+
+    @Volatile
+    private var cachedOrderSource: List<TouchNode>? = null
+    @Volatile
+    private var cachedOrdered: List<TouchNode> = emptyList()
+
+    private val persistExec = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "autoclick-store").apply { isDaemon = true }
+    }
+    private val liveWriteLock = Any()
+    private var pendingLiveWrite: ScheduledFuture<*>? = null
 
     private val _params = MutableStateFlow(GlobalParams())
     val params: StateFlow<GlobalParams> = _params.asStateFlow()
@@ -323,7 +337,7 @@ object AppStore {
     }
 
     fun moveNode(id: String, x: Float, y: Float) {
-        updateNode(id) { it.copy(x = x, y = y) }
+        _nodes.update { list -> list.map { if (it.id == id) it.copy(x = x, y = y) else it } }
         notePointWrittenOn()
         persistLiveSession()
     }
@@ -475,7 +489,14 @@ object AppStore {
         }
     }
 
-    fun orderedNodes(): List<TouchNode> = _nodes.value.sortedBy { it.order }
+    fun orderedNodes(): List<TouchNode> {
+        val current = _nodes.value
+        if (current === cachedOrderSource) return cachedOrdered
+        val sorted = if (current.size <= 1) current else current.sortedBy { it.order }
+        cachedOrdered = sorted
+        cachedOrderSource = current
+        return sorted
+    }
 
     // ── Schemes ────────────────────────────────────────────────
 
@@ -767,22 +788,40 @@ object AppStore {
     @SuppressLint("ApplySharedPref")
     private fun persistLiveSession(durable: Boolean = false) {
         val frame = _pointFrame.value
-        val text = SchemeJson.encodeLive(
-            SchemeJson.LiveSession(
-                open = _sessionOpen.value,
-                type = _type.value,
-                nodes = _nodes.value,
-                frameW = if (frame.known) frame.width else 0,
-                frameH = if (frame.known) frame.height else 0,
-                frameMixed = frame.mixed
-            )
+        val snapshot = SchemeJson.LiveSession(
+            open = _sessionOpen.value,
+            type = _type.value,
+            nodes = _nodes.value,
+            frameW = if (frame.known) frame.width else 0,
+            frameH = if (frame.known) frame.height else 0,
+            frameMixed = frame.mixed
         )
         val dir = storeDir()
-        if (dir != null && !DurableText.save(dir, LIVE_FILE, text, SchemeJson::isWellFormedLive)) {
+        if (durable) {
+            synchronized(liveWriteLock) {
+                pendingLiveWrite?.cancel(false)
+                pendingLiveWrite = null
+            }
+            val text = SchemeJson.encodeLive(snapshot)
+            if (dir != null && !DurableText.save(dir, LIVE_FILE, text, SchemeJson::isWellFormedLive)) {
+                return
+            }
+            prefs?.edit()?.putString(KEY_LIVE, text)?.commit()
             return
         }
-        val editor = prefs?.edit()?.putString(KEY_LIVE, text) ?: return
-        if (durable) editor.commit() else editor.apply()
+        synchronized(liveWriteLock) {
+            pendingLiveWrite?.cancel(false)
+            pendingLiveWrite = persistExec.schedule({
+                try {
+                    val text = SchemeJson.encodeLive(snapshot)
+                    if (dir != null && !DurableText.save(dir, LIVE_FILE, text, SchemeJson::isWellFormedLive)) {
+                        return@schedule
+                    }
+                    prefs?.edit()?.putString(KEY_LIVE, text)?.apply()
+                } catch (_: Exception) {
+                }
+            }, 220L, TimeUnit.MILLISECONDS)
+        }
     }
 
     private fun loadPlayLog() {

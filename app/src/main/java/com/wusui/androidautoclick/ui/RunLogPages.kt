@@ -14,15 +14,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wusui.androidautoclick.R
-import com.wusui.androidautoclick.content.UnsavedWork
 import com.wusui.androidautoclick.content.Placement
 import com.wusui.androidautoclick.content.PlayRecord
 import com.wusui.androidautoclick.content.PlaybackFacts
+import com.wusui.androidautoclick.content.UnsavedWork
 import com.wusui.androidautoclick.content.elapsedMs
-import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.ClickEngine
+import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.root.RootStatus
 import com.wusui.androidautoclick.service.OverlayService
@@ -34,29 +34,32 @@ import com.wusui.androidautoclick.ui.components.SettingsRow
 internal fun RunLogPage(
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
-    onCleared: () -> Unit
+    onCleared: () -> Unit,
+    applySafeDrawing: Boolean = true
 ) {
     val records by AppStore.playLog.collectAsState()
-    val now = System.currentTimeMillis()
+    val now = remember(records.size) { System.currentTimeMillis() }
     var confirm by rememberSaveable { mutableStateOf(false) }
-    PageScaffold(stringResource(R.string.xp_log_page), onBack) {
+    PageScaffold(
+        title = stringResource(R.string.xp_log_page),
+        onBack = onBack,
+        helpText = stringResource(R.string.xp_log_page_intro),
+        applySafeDrawing = applySafeDrawing
+    ) {
         if (records.isEmpty()) {
             SettingsCard {
                 SettingsRow(
                     title = stringResource(R.string.xp_log_empty_title),
-                    subtitle = stringResource(R.string.xp_log_empty_body)
+                    helpText = stringResource(R.string.xp_log_empty_body)
                 )
-                SettingsRow(title = stringResource(R.string.xp_log_clear_empty))
             }
             return@PageScaffold
         }
-        Intro(stringResource(R.string.xp_log_page_intro))
         SettingsCard {
             records.forEach { record ->
                 SettingsRow(
                     title = record.label.ifBlank { stringResource(R.string.xp_log_unnamed) },
                     subtitle = logPreview(record, now),
-                    trailing = stringResource(R.string.xp_open),
                     showArrow = true,
                     onClick = { onOpen(record.id) }
                 )
@@ -84,13 +87,14 @@ internal fun RunLogDetailPage(
     recordId: String,
     onBack: () -> Unit,
     onFlash: (String, Boolean) -> Unit,
-    startOverlay: () -> Unit
+    startOverlay: () -> Unit,
+    applySafeDrawing: Boolean = true
 ) {
     val context = LocalContext.current
     val records by AppStore.playLog.collectAsState()
     val schemes by AppStore.schemes.collectAsState()
     val record = records.find { it.id == recordId }
-    val now = System.currentTimeMillis()
+    val now = remember(recordId) { System.currentTimeMillis() }
     val perms = rememberPerms()
     val overlayRunning by OverlayService.runningFlow.collectAsState()
     val backend by AppStore.clickBackend.collectAsState()
@@ -101,7 +105,11 @@ internal fun RunLogDetailPage(
     var confirmReplace by remember(recordId) { mutableStateOf(false) }
     var replaceWork by remember(recordId) { mutableStateOf<UnsavedWork>(UnsavedWork.None) }
 
-    PageScaffold(stringResource(R.string.xp_log_detail), onBack) {
+    PageScaffold(
+        title = stringResource(R.string.xp_log_detail),
+        onBack = onBack,
+        applySafeDrawing = applySafeDrawing
+    ) {
         if (record == null) {
             SettingsCard {
                 SettingsRow(title = stringResource(R.string.xp_log_missing))

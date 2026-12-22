@@ -25,8 +25,14 @@ object ClickNotification {
 
     private fun s(context: Context, id: Int): String = LocaleHelper.str(context, id)
 
-    fun ensureChannel(context: Context) {
+    @Volatile
+    private var lastChannelLang: String? = null
+
+    fun ensureChannel(context: Context, force: Boolean = false) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val lang = com.wusui.androidautoclick.data.AppStore.language.value
+        if (!force && lastChannelLang == lang) return
+        lastChannelLang = lang
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         mgr.createNotificationChannel(
             NotificationChannel(
@@ -127,8 +133,11 @@ object ClickNotification {
     }
 
     private fun cancelId(context: Context, id: Int) {
-        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        mgr.cancel(id)
+        try {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            mgr.cancel(id)
+        } catch (_: Exception) {
+        }
     }
 
     /**

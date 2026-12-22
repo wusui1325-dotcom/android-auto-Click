@@ -969,5 +969,10 @@
 <string name="status_waiting_app">Waiting for %1$s</string>
     
 <string name="status_target_unchecked">Could not check the target app; clicking as usual</string>
+    <string name="menu_open_cd">Open menu</string>
+    <string name="menu_close_cd">Close menu</string>
+    <string name="help_button_cd">Show help</string>
+    <string name="help_dialog_ok">OK</string>
+    <string name="menu_item_limits">Limits &amp; countdown</string>
+    <string name="menu_need_perm_short">Permissions needed</string>
 </resources>
-

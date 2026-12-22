@@ -8,16 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,26 +39,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.content.LiveSession
-import com.wusui.androidautoclick.content.PlaybackFacts
 import com.wusui.androidautoclick.content.Placement
-import com.wusui.androidautoclick.content.UnsavedWork
-import com.wusui.androidautoclick.content.unsavedWork
-import com.wusui.androidautoclick.data.AppStore
+import com.wusui.androidautoclick.content.PlaybackFacts
 import com.wusui.androidautoclick.content.SpanWords
 import com.wusui.androidautoclick.content.StarterRecipes
+import com.wusui.androidautoclick.content.UnsavedWork
 import com.wusui.androidautoclick.content.WhenFact
 import com.wusui.androidautoclick.content.WhenKind
 import com.wusui.androidautoclick.content.spanWords
+import com.wusui.androidautoclick.content.unsavedWork
 import com.wusui.androidautoclick.content.whenFact
+import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
@@ -66,6 +67,7 @@ import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.service.PermissionHelper
 import com.wusui.androidautoclick.ui.components.ActionButton
 import com.wusui.androidautoclick.ui.components.CircleBack
+import com.wusui.androidautoclick.ui.components.HelpCircleButton
 import java.time.ZoneId
 
 internal data class PermSnapshot(val accessibility: Boolean, val overlay: Boolean)
@@ -104,41 +106,42 @@ internal fun rememberScreenPx(): Pair<Int, Int> {
 }
 
 @Composable
-internal fun PageScaffold(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(AppColors.bg())
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp)
-    ) {
+internal fun PageScaffold(
+    title: String,
+    onBack: () -> Unit,
+    helpText: String? = null,
+    applySafeDrawing: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val base = Modifier
+        .fillMaxSize()
+        .background(AppColors.bg())
+        .then(if (applySafeDrawing) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
+        .verticalScroll(rememberScrollState())
+        .padding(20.dp)
+    Column(base) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircleBack(onBack)
             Spacer(Modifier.width(12.dp))
             Text(
                 title,
                 color = AppColors.text(),
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.02).em
+                letterSpacing = (-0.02).em,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            if (!helpText.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                HelpCircleButton(helpText = helpText, title = title)
+            }
         }
         Spacer(Modifier.height(16.dp))
         content()
         Spacer(Modifier.height(24.dp))
     }
-}
-
-@Composable
-internal fun Intro(text: String) {
-    Text(
-        text,
-        color = AppColors.secondary(),
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
-    )
 }
 
 @Composable
@@ -167,7 +170,7 @@ internal fun LineField(
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .heightIn(min = minHeight.dp)
             .clip(shape)
-            .background(AppColors.circleLight)
+            .background(if (AppColors.isDark()) AppColors.circleDark else AppColors.circleLight)
             .border(1.dp, AppColors.divider(), shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         decorationBox = { inner ->
@@ -277,11 +280,11 @@ internal fun recipeTitleRes(id: StarterRecipes.Id): Int = when (id) {
     StarterRecipes.Id.CENTER_REPEAT -> R.string.xp_recipe_center
     StarterRecipes.Id.TWO_BUTTONS -> R.string.xp_recipe_sides
     StarterRecipes.Id.SCROLL_UP -> R.string.xp_recipe_scroll
-        StarterRecipes.Id.TRIPLE_TAP -> R.string.xp_recipe_triple
-        StarterRecipes.Id.BURST -> R.string.xp_recipe_burst
-        StarterRecipes.Id.CAREFUL -> R.string.xp_recipe_careful
-        StarterRecipes.Id.LIST_SETTLE -> R.string.xp_recipe_list
-        StarterRecipes.Id.CHECK_IN -> R.string.xp_recipe_checkin
+    StarterRecipes.Id.TRIPLE_TAP -> R.string.xp_recipe_triple
+    StarterRecipes.Id.BURST -> R.string.xp_recipe_burst
+    StarterRecipes.Id.CAREFUL -> R.string.xp_recipe_careful
+    StarterRecipes.Id.LIST_SETTLE -> R.string.xp_recipe_list
+    StarterRecipes.Id.CHECK_IN -> R.string.xp_recipe_checkin
 }
 
 internal fun recipeSubRes(id: StarterRecipes.Id): Int = when (id) {

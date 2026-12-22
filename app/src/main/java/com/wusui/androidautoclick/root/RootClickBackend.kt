@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.wusui.androidautoclick.engine.ForegroundDump
 import com.wusui.androidautoclick.overlay.ScreenCoords
@@ -79,6 +80,8 @@ object RootClickBackend {
     private var lastNativeW = 0
     private var lastNativeH = 0
     private var lastRotation = 0
+    private var cachedDisplay: DisplayState? = null
+    private var cachedDisplayAt = 0L
     private var appContext: Context? = null
     private var detectedSu: String? = null
     private val generation = AtomicInteger(0)
@@ -232,7 +235,10 @@ object RootClickBackend {
     fun readResumedPackage(): String? {
         val su = findSu() ?: return null
         val proc = try {
-            ProcessBuilder(su, "-c", "dumpsys activity activities")
+            ProcessBuilder(
+                su, "-c",
+                "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity'"
+            )
                 .redirectErrorStream(true)
                 .start()
         } catch (_: Exception) {
@@ -319,11 +325,17 @@ object RootClickBackend {
     }
 
     private fun readDisplayState(): DisplayState {
+        val now = SystemClock.elapsedRealtime()
+        val hit = cachedDisplay
+        if (hit != null && now - cachedDisplayAt < 1_000L) return hit
         val ctx = appContext
         if (ctx != null) {
             try {
                 val (sw, sh) = ScreenMetrics.realSize(ctx)
-                return displayStateFrom(sw, sh, ScreenMetrics.rotation(ctx))
+                val fresh = displayStateFrom(sw, sh, ScreenMetrics.rotation(ctx))
+                cachedDisplay = fresh
+                cachedDisplayAt = now
+                return fresh
             } catch (_: Exception) {
             }
         }
@@ -343,6 +355,8 @@ object RootClickBackend {
         lastNativeW = state.nativeW
         lastNativeH = state.nativeH
         lastRotation = state.rotation
+        cachedDisplay = state
+        cachedDisplayAt = SystemClock.elapsedRealtime()
     }
 
     /**
