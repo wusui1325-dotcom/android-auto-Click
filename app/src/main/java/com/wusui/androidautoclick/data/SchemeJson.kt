@@ -112,6 +112,8 @@ object SchemeJson {
             put("frameW", s.frameW)
             put("frameH", s.frameH)
         }
+        if (s.note.isNotBlank()) put("note", s.note)
+        if (s.lastUsedAt > 0L) put("lastUsedAt", s.lastUsedAt)
         put("nodes", nodesToJson(s.nodes))
     }
 
@@ -150,7 +152,9 @@ object SchemeJson {
         return Scheme(
             name, type, parseNodes(o.optJSONArray("nodes")), params,
             frameW = o.optInt("frameW", 0),
-            frameH = o.optInt("frameH", 0)
+            frameH = o.optInt("frameH", 0),
+            note = o.optString("note").trim(),
+            lastUsedAt = o.optLong("lastUsedAt", 0L).coerceAtLeast(0L)
         )
     }
 

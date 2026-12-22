@@ -136,6 +136,7 @@ fun SettingsRow(
     emphasizeTrailing: Boolean = false,
     paragraph: Boolean = false,
     dividerBelow: Boolean = false,
+    titleColor: Color? = null,
     onClick: (() -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -149,7 +150,7 @@ fun SettingsRow(
         selected -> AppColors.selected()
         else -> AppColors.card()
     }
-    val titleColor = when {
+    val resolvedTitle = titleColor ?: when {
         prominent -> Color.White
         muted -> AppColors.secondary()
         else -> AppColors.text()
@@ -190,7 +191,7 @@ fun SettingsRow(
                 Column(Modifier.weight(1f)) {
                     Text(
                         title,
-                        color = titleColor,
+                        color = resolvedTitle,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = (-0.01).em,

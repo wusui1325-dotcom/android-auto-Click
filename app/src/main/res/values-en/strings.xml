@@ -1,226 +1,899 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AutoClick</string>
-    <string name="accessibility_service_description">Performs precise auto-taps and gestures in other apps. Only runs when you enable it. No data is collected.</string>
+    
+<string name="accessibility_service_description">Performs precise auto-taps and gestures in other apps. Only runs when you enable it. No data is collected.</string>
 
-    <string name="version_line">%1$s · Floating controls</string>
-    <string name="section_permissions">Permissions</string>
-    <string name="a11y_title">Accessibility</string>
-    <string name="a11y_on">On</string>
-    <string name="a11y_off_hint">Settings → Accessibility → AutoClick</string>
-    <string name="go_enable">Enable</string>
-    <string name="overlay_title">Overlay</string>
-    <string name="overlay_on">On</string>
-    <string name="overlay_off_hint">Shows the control bar and touch points</string>
+    
+<string name="version_line">%1$s · Floating controls</string>
+    
+<string name="section_permissions">Permissions</string>
+    
+<string name="a11y_title">Accessibility</string>
+    
+<string name="a11y_on">On</string>
+    
+<string name="a11y_off_hint">Settings → Accessibility → AutoClick</string>
+    
+<string name="go_enable">Enable</string>
+    
+<string name="overlay_title">Overlay</string>
+    
+<string name="overlay_on">On</string>
+    
+<string name="overlay_off_hint">Shows the control bar and touch points</string>
 
-    <string name="section_control_bar">Control bar</string>
-    <string name="bar_orientation">Orientation</string>
-    <string name="bar_vertical_now">Current: vertical</string>
-    <string name="bar_horizontal_now">Current: horizontal</string>
-    <string name="bar_to_horizontal">Horizontal</string>
-    <string name="bar_to_vertical">Vertical</string>
-    <string name="bar_size">Bar size</string>
-    <string name="bar_size_hint">Current: %1$s (tap to cycle S→M→L)</string>
-    <string name="size_s">S</string>
-    <string name="size_m">M</string>
-    <string name="size_l">L</string>
+    
+<string name="section_control_bar">Control bar</string>
+    
+<string name="bar_orientation">Orientation</string>
+    
+<string name="bar_vertical_now">Current: vertical</string>
+    
+<string name="bar_horizontal_now">Current: horizontal</string>
+    
+<string name="bar_to_horizontal">Horizontal</string>
+    
+<string name="bar_to_vertical">Vertical</string>
+    
+<string name="bar_size">Bar size</string>
+    
+<string name="bar_size_hint">Current: %1$s (tap to cycle S→M→L)</string>
+    
+<string name="size_s">S</string>
+    
+<string name="size_m">M</string>
+    
+<string name="size_l">L</string>
 
-    <string name="section_start">Start</string>
-    <string name="bar_running_title">Control bar is running</string>
-    <string name="bar_running_sub">Leave to the desktop, or close it here</string>
-    <string name="close">Close</string>
-    <string name="start_autoc_title">Start AUTO-C</string>
-    <string name="start_ready_sub">Pick Single / Multi / Record</string>
-    <string name="start_need_perm">Enable permissions first</string>
-    <string name="start">Start</string>
-    <string name="section_start_type">Session type</string>
-    <string name="session_single">Single</string>
-    <string name="session_multi">Multi</string>
-    <string name="session_record">Record</string>
-    <string name="session_single_sub">One draggable touch point</string>
-    <string name="session_multi_sub">Multiple points + drag groups</string>
-    <string name="session_record_sub">Record taps (self-drawn screens need manual points)</string>
-    <string name="cancel">Cancel</string>
+    
+<string name="section_start">Start</string>
+    
+<string name="bar_running_title">Control bar is running</string>
+    
+<string name="bar_running_sub">Leave to the desktop, or close it here</string>
+    
+<string name="close">Close</string>
+    
+<string name="start_autoc_title">Start AUTO-C</string>
+    
+<string name="start_ready_sub">Pick Single / Multi / Record</string>
+    
+<string name="start_need_perm">Enable permissions first</string>
+    
+<string name="start">Start</string>
+    
+<string name="section_start_type">Session type</string>
+    
+<string name="session_single">Single</string>
+    
+<string name="session_multi">Multi</string>
+    
+<string name="session_record">Record</string>
+    
+<string name="session_single_sub">One draggable touch point</string>
+    
+<string name="session_multi_sub">Multiple points + drag groups</string>
+    
+<string name="session_record_sub">Record taps (self-drawn screens need manual points)</string>
+    
+<string name="cancel">Cancel</string>
 
-    <string name="section_language">Language</string>
-    <string name="lang_row_title">App language</string>
-    <string name="lang_zh_hant">繁體中文</string>
-    <string name="lang_zh_hans">简体中文</string>
-    <string name="lang_en">English</string>
+    
+<string name="section_language">Language</string>
+    
+<string name="lang_row_title">App language</string>
+    
+<string name="lang_zh_hant">繁體中文</string>
+    
+<string name="lang_zh_hans">简体中文</string>
+    
+<string name="lang_en">English</string>
 
-    <string name="section_help">Help</string>
-    <string name="help_title">Quick guide</string>
-    <string name="help_body">Flat B&amp;W control bar — rotate, resize, drag from center (works when collapsed). Drag a point clearly to reposition it (a short tap or slight finger jitter does not move it); long-press sets interval / count / tap duration. Last point interval = wait before the next cycle.</string>
+    
+<string name="section_help">Help</string>
+    
+<string name="help_title">Quick guide</string>
+    
+<string name="help_body">Flat B&amp;W control bar — rotate, resize, drag from center (works when collapsed). Drag a point clearly to reposition it (a short tap or slight finger jitter does not move it); long-press sets interval / count / tap duration. Last point interval = wait before the next cycle. Schemes are managed on this screen and can be exported to another phone.</string>
 
-    <string name="section_about">About</string>
-    <string name="about_title">Version</string>
-    <string name="about_body">AutoClick %1$s (build %2$d)\nFloating bar · Single / Multi / Record</string>
+    
+<string name="section_about">About</string>
+    
+<string name="about_title">Version</string>
+    
+<string name="about_body">AutoClick %1$s (build %2$d)\nFloating bar · Single / Multi / Record</string>
 
-    <string name="action_start">Start</string>
-    <string name="action_stop">Stop</string>
-    <string name="action_add_point">Add</string>
-    <string name="action_drag">Drag</string>
-    <string name="action_delete">Delete</string>
-    <string name="action_delete_pick">Pick</string>
-    <string name="action_record">Record</string>
-    <string name="action_record_stop">Stop rec</string>
-    <string name="action_save">Save</string>
-    <string name="action_scheme">Schemes</string>
-    <string name="action_params">Params</string>
-    <string name="action_collapse">Collapse</string>
-    <string name="action_expand">Expand</string>
-    <string name="action_close">Close</string>
+    
+<string name="action_start">Start</string>
+    
+<string name="action_stop">Stop</string>
+    
+<string name="action_add_point">Add</string>
+    
+<string name="action_drag">Drag</string>
+    
+<string name="action_delete">Delete</string>
+    
+<string name="action_delete_pick">Pick</string>
+    
+<string name="action_record">Record</string>
+    
+<string name="action_record_stop">Stop rec</string>
+    
+<string name="action_save">Save</string>
+    
+<string name="action_scheme">Schemes</string>
+    
+<string name="action_params">Params</string>
+    
+<string name="action_collapse">Collapse</string>
+    
+<string name="action_expand">Expand</string>
+    
+<string name="action_close">Close</string>
 
-    <string name="toast_delete_hint">Tap a point or drag group to delete</string>
-    <string name="toast_delete_cancel">Delete cancelled</string>
-    <string name="toast_popup_fail">Cannot show panel: %1$s</string>
-    <string name="node_popup_title">Point %1$d (long-press)</string>
-    <string name="node_interval_cycle">Wait after gesture (ms) = next cycle</string>
-    <string name="node_interval">Wait after gesture (ms)</string>
-    <string name="node_rhythm_hint">Pace ≈ press duration + this gap; gestures are serial — 1 ms cannot mean one tap per ms.</string>
-    <string name="node_tap_duration">Tap duration (ms, ≥1)</string>
-    <string name="node_click_count">Taps per cycle</string>
-    <string name="apply">Apply</string>
-    <string name="toast_node_updated">Updated point %1$d</string>
+    
+<string name="toast_delete_hint">Tap a point or drag group to delete</string>
+    
+<string name="toast_delete_cancel">Delete cancelled</string>
+    
+<string name="toast_popup_fail">Cannot show panel: %1$s</string>
+    
+<string name="node_popup_title">Point %1$d (long-press)</string>
+    
+<string name="node_interval_cycle">Wait after gesture (ms) = next cycle</string>
+    
+<string name="node_interval">Wait after gesture (ms)</string>
+    
+<string name="node_rhythm_hint">Pace ≈ press duration + this gap; gestures are serial — 1 ms cannot mean one tap per ms.</string>
+    
+<string name="node_tap_duration">Tap duration (ms, ≥1)</string>
+    
+<string name="node_click_count">Taps per cycle</string>
+    
+<string name="apply">Apply</string>
+    
+<string name="toast_node_updated">Updated point %1$d</string>
 
-    <string name="params_title">Parameters</string>
-    <string name="params_cycles">Cycles (blank = ∞)</string>
-    <string name="params_stop_after">Stop after (ms, 0 = none)</string>
-    <string name="params_global_tap">Default tap duration (ms)</string>
-    <string name="params_speed_hint">Note: dispatchGesture runs serially until onCompleted. Pace ≈ press duration + post-gesture wait.</string>
-    <string name="jitter_on">Tap jitter: On (anti-detect)</string>
-    <string name="jitter_off">Tap jitter: Off</string>
-    <string name="toast_params_applied">Applied (press %1$d ms)</string>
+    
+<string name="params_title">Parameters</string>
+    
+<string name="params_cycles">Cycles (blank = ∞)</string>
+    
+<string name="params_stop_after">Stop after (ms, 0 = none)</string>
+    
+<string name="params_global_tap">Default tap duration (ms)</string>
+    
+<string name="params_speed_hint">Note: dispatchGesture runs serially until onCompleted. Pace ≈ press duration + post-gesture wait.</string>
+    
+<string name="jitter_on">Tap jitter: On (anti-detect)</string>
+    
+<string name="jitter_off">Tap jitter: Off</string>
+    
+<string name="toast_params_applied">Applied (press %1$d ms)</string>
 
-    <string name="save_scheme_title">Save scheme</string>
-    <string name="scheme_name_hint">Scheme name</string>
-    <string name="toast_saved">Saved “%1$s”</string>
-    <string name="toast_save_fail">Save failed (need points and a name)</string>
-    <string name="toast_save_not_written">Could not write storage, so the scheme was not saved</string>
-    <string name="toast_invalid_number">That number isn\'t valid, so it wasn\'t applied</string>
-    <string name="toast_overlay_start_fail">Couldn\'t start the floating controls</string>
-    <string name="resume_session">Resume saved points</string>
-    <string name="resume_session_sub">%1$s · %2$d</string>
-    <string name="new_session">Start a new session</string>
-    <string name="toast_no_schemes">No saved schemes yet</string>
-    <string name="use_scheme_title">Use scheme</string>
-    <string name="scheme_item">%1$s  ·  %2$s · %3$d pts</string>
-    <string name="toast_loaded">Loaded “%1$s”</string>
-    <string name="empty_schemes_hint">No schemes yet — save one from the control bar</string>
+    
+<string name="save_scheme_title">Save scheme</string>
+    
+<string name="scheme_name_hint">Scheme name</string>
+    
+<string name="toast_saved">Saved “%1$s”</string>
+    
+<string name="toast_save_fail">Save failed (need points and a name)</string>
+    
+<string name="toast_save_not_written">Could not write storage, so the scheme was not saved</string>
+    
+<string name="toast_invalid_number">That number isn\'t valid, so it wasn\'t applied</string>
+    
+<string name="toast_overlay_start_fail">Couldn\'t start the floating controls</string>
+    
+<string name="resume_session">Resume saved points</string>
+    
+<string name="resume_session_sub">%1$s · %2$d</string>
+    
+<string name="new_session">Start a new session</string>
+    
+<string name="toast_no_schemes">No saved schemes yet. Save a starter from the main screen.</string>
+    
+<string name="use_scheme_title">Use scheme</string>
+    
+<string name="scheme_item">%1$s  ·  %2$s · %3$d pts</string>
+    
+<string name="toast_loaded">Loaded “%1$s”</string>
+    
+<string name="empty_schemes_hint">No schemes yet. Save a starter on the main screen, or save from the control bar.</string>
 
-    <string name="notif_channel_status">Run status</string>
-    <string name="notif_channel_status_desc">Auto-click run status</string>
-    <string name="notif_channel_overlay">Floating controls</string>
-    <string name="notif_channel_overlay_desc">Overlay keep-alive</string>
-    <string name="notif_overlay_running">Floating controls active</string>
-    <string name="notif_overlay_bar">AUTO-C control bar</string>
-    <string name="notif_running_title">AutoClick running</string>
-    <string name="notif_executed">Done %1$d</string>
-    <string name="status_running">Running</string>
-    <string name="status_stopped">Stopped</string>
-    <string name="err_stop_recording">Stop recording first</string>
-    <string name="err_need_a11y">Enable Accessibility first</string>
-    <string name="err_stop_running">Stop the run first</string>
-    <string name="err_no_points">No touch points or drag groups yet</string>
-    <string name="status_recording">Recording</string>
-    <string name="status_record_done">Recording stopped</string>
-    <string name="err_a11y_disconnected">Accessibility disconnected</string>
-    <string name="status_cycle_order">Cycle %1$d · # %2$d</string>
-    <string name="err_gesture_failed">Gesture failed (Accessibility disconnected or the system refused it)</string>
+    
+<string name="notif_channel_status">Run status</string>
+    
+<string name="notif_channel_status_desc">Auto-click run status</string>
+    
+<string name="notif_channel_overlay">Floating controls</string>
+    
+<string name="notif_channel_overlay_desc">Overlay keep-alive</string>
+    
+<string name="notif_overlay_running">Floating controls active</string>
+    
+<string name="notif_overlay_bar">AUTO-C control bar</string>
+    
+<string name="notif_running_title">AutoClick running</string>
+    
+<string name="notif_executed">Done %1$d</string>
+    
+<string name="status_running">Running</string>
+    
+<string name="status_stopped">Stopped</string>
+    
+<string name="err_stop_recording">Stop recording first</string>
+    
+<string name="err_need_a11y">Enable Accessibility first</string>
+    
+<string name="err_stop_running">Stop the run first</string>
+    
+<string name="err_no_points">No touch points or drag groups yet</string>
+    
+<string name="status_recording">Recording</string>
+    
+<string name="status_record_done">Recording stopped</string>
+    
+<string name="err_a11y_disconnected">Accessibility disconnected</string>
+    
+<string name="status_cycle_order">Cycle %1$d · # %2$d</string>
+    
+<string name="err_gesture_failed">Gesture failed (Accessibility disconnected or the system refused it)</string>
 
-    <!-- 3.0.8 landscape + root mode -->
+    
     <string name="section_click_method">Click method</string>
-    <string name="click_method_a11y">Accessibility (default)</string>
-    <string name="click_method_a11y_sub">Play taps and swipes with system gestures</string>
-    <string name="click_method_root">Root</string>
-    <string name="click_method_root_sub">Inject taps and swipes via root (overlay still required)</string>
-    <string name="root_status_not_detected">Not detected</string>
-    <string name="root_status_need_grant">Authorization needed</string>
-    <string name="root_status_authorized">Authorized</string>
-    <string name="root_status_denied">Denied</string>
-    <string name="root_grant_action">Authorize</string>
-    <string name="root_record_hint">Recording still needs Accessibility (it relies on system click events). Root is only used to play taps and swipes.</string>
-    <string name="start_need_overlay">Enable the overlay permission first</string>
-    <string name="start_need_root">Grant root, or switch back to Accessibility</string>
-    <string name="start_ready_root_sub">Root authorized. Choose single / multi / record (recording still needs Accessibility)</string>
-    <string name="session_record_sub_root">Recording still needs Accessibility (manually add points for custom-drawn games)</string>
-    <string name="a11y_on_root_mode">On (needed to record; playback can use root)</string>
-    <string name="a11y_off_root_mode">Playback can use root; enable Accessibility to record</string>
-    <string name="toast_points_offscreen">%1$d touch point(s) are outside the screen. An edge mark shows where. Points are not moved on their own.</string>
-    <string name="err_need_root">Root is not authorized, so root-mode clicking cannot start</string>
-    <string name="err_root_missing">Root (su) was not detected</string>
-    <string name="err_root_denied">Root authorization was denied</string>
-    <string name="err_root_inject">Root click failed</string>
-    <string name="err_root_disconnected">Root connection was lost</string>
-    <string name="params_swipe_duration">Swipe duration (ms)</string>
-    <string name="action_delete_node">Delete point</string>
-    <string name="toast_scheme_deleted">Deleted “%1$s”</string>
+    
+<string name="click_method_a11y">Accessibility (default)</string>
+    
+<string name="click_method_a11y_sub">Play taps and swipes with system gestures</string>
+    
+<string name="click_method_root">Root</string>
+    
+<string name="click_method_root_sub">Inject taps and swipes via root (overlay still required)</string>
+    
+<string name="root_status_not_detected">Not detected</string>
+    
+<string name="root_status_need_grant">Authorization needed</string>
+    
+<string name="root_status_authorized">Authorized</string>
+    
+<string name="root_status_denied">Denied</string>
+    
+<string name="root_grant_action">Authorize</string>
+    
+<string name="root_record_hint">Recording still needs Accessibility (it relies on system click events). Root is only used to play taps and swipes.</string>
+    
+<string name="start_need_overlay">Enable the overlay permission first</string>
+    
+<string name="start_need_root">Grant root, or switch back to Accessibility</string>
+    
+<string name="start_ready_root_sub">Root authorized. Choose single / multi / record (recording still needs Accessibility)</string>
+    
+<string name="session_record_sub_root">Recording still needs Accessibility (manually add points for custom-drawn games)</string>
+    
+<string name="a11y_on_root_mode">On (needed to record; playback can use root)</string>
+    
+<string name="a11y_off_root_mode">Playback can use root; enable Accessibility to record</string>
+    
+<string name="toast_points_offscreen">%1$d touch point(s) are outside the screen. An edge mark shows where. Points are not moved on their own.</string>
+    
+<string name="err_need_root">Root is not authorized, so root-mode clicking cannot start</string>
+    
+<string name="err_root_missing">Root (su) was not detected</string>
+    
+<string name="err_root_denied">Root authorization was denied</string>
+    
+<string name="err_root_inject">Root click failed</string>
+    
+<string name="err_root_disconnected">Root connection was lost</string>
+    
+<string name="params_swipe_duration">Swipe duration (ms)</string>
+    
+<string name="action_delete_node">Delete point</string>
+    
+<string name="toast_scheme_deleted">Deleted “%1$s”</string>
 
-    <string name="orientation_portrait">portrait</string>
-    <string name="orientation_landscape">landscape</string>
-    <string name="orientation_now">Now %1$s</string>
-    <string name="first_run_title">Rotation should not lose the controls</string>
-    <string name="first_run_body">The bar stays in the same relative spot on the new screen. Touch points are not moved on their own, because the game relayouts. If a point leaves the screen, an edge mark appears, and this page can bring it back.</string>
-    <string name="first_run_dismiss">Got it</string>
-    <string name="section_radar">Touch points</string>
-    <string name="radar_empty_title">No touch points yet</string>
-    <string name="radar_empty_body">Start Single, Multi, or Record and the points show up here. After a portrait-to-landscape turn, anything past the short edge can be brought back from here.</string>
-    <string name="radar_all_inside">All %1$d points are on this screen</string>
-    <string name="radar_off_title">%1$d point(s) are off this screen</string>
-    <string name="radar_off_body">Coordinates stay in the pixels from before the rotation, so a click does not land on the wrong button after a game relayouts. Bring them back only when you choose to.</string>
-    <string name="radar_point_line">Point %1$d · %2$s</string>
-    <string name="radar_point_xy">x %1$d · y %2$d</string>
-    <string name="radar_point_off">Off the %1$s edge by %2$d px</string>
-    <string name="edge_left">left</string>
-    <string name="edge_right">right</string>
-    <string name="edge_top">top</string>
-    <string name="edge_bottom">bottom</string>
-    <string name="action_pull_one">Move to edge</string>
-    <string name="action_pull_all">Move all onto the screen edge</string>
-    <string name="action_reflow">Scale into this screen</string>
-    <string name="reflow_hint">Uses the width and height from before the rotation. If the game already relayouts, drag the points again after scaling.</string>
-    <string name="reflow_unavailable">Some points were dragged by hand after a rotation, or the previous screen size is unknown, so the whole set is not scaled.</string>
-    <string name="toast_pulled">Moved %1$d point(s) onto the screen</string>
-    <string name="toast_reflowed">Scaled into the current screen</string>
-    <string name="toast_reflow_skip">Can not scale this set</string>
-    <string name="kind_click">tap</string>
-    <string name="kind_drag_start">drag start</string>
-    <string name="kind_drag_end">drag end</string>
-    <string name="section_rhythms">Rhythm</string>
-    <string name="rhythm_hint">Writes the global press and swipe times. If points exist, each point gap and press time change too. Coordinates and the stop timer stay as they are.</string>
-    <string name="rhythm_burst">Game burst</string>
-    <string name="rhythm_burst_sub">16ms press, 30ms gap, runs until you stop. Real speed is still limited by serial system gestures.</string>
-    <string name="rhythm_signin">Slow confirm</string>
-    <string name="rhythm_signin_sub">80ms press, 450ms gap, one pass. For buttons that need the screen to catch up.</string>
-    <string name="rhythm_page">Page swipe</string>
-    <string name="rhythm_page_sub">380ms swipe, 700ms gap. Drag groups use this swipe time.</string>
-    <string name="rhythm_human">Less robotic</string>
-    <string name="rhythm_human_sub">36ms press, 120ms gap, with a small jitter.</string>
-    <string name="toast_preset">Applied “%1$s”</string>
-    <string name="section_schemes_home">Schemes</string>
-    <string name="scheme_empty_title">No schemes yet</string>
-    <string name="scheme_empty_body">Save from the control bar and the scheme shows up here. Loading does not move coordinates. If a rotation leaves them off target, bring them back from Touch points, then drag.</string>
-    <string name="scheme_loaded_idle">Loaded “%1$s”. Open the control bar to see these points.</string>
-    <string name="scheme_meta">%1$s · %2$d points</string>
-    <string name="scheme_load">Load</string>
-    <string name="section_guide">Rotation and use</string>
-    <string name="guide_rotate_title">Portrait to landscape</string>
-    <string name="guide_rotate_body">The bar keeps its relative place on the new screen. It does not follow the old portrait coordinates off the bottom. Points keep their pixels, and an edge mark shows the ones that left.</string>
-    <string name="guide_find_title">When a point disappears</string>
-    <string name="guide_find_body">Look for the off-screen mark on the edge, or the list on this page. Move to edge changes that coordinate. Scale into this screen scales the whole set.</string>
-    <string name="guide_record_title">Recording</string>
-    <string name="guide_record_body">Recording uses accessibility click events. Buttons drawn by the game itself are usually missed. Add those points from the bar.</string>
-    <string name="guide_root_title">Root and accessibility</string>
-    <string name="guide_root_body">Root only plays clicks. Recording still needs accessibility. If su is missing, the app does not quietly switch back.</string>
-    <string name="guide_bar_title">The bar itself</string>
-    <string name="guide_bar_body">Drag from the center, including when it is collapsed. If there are more buttons than fit, the bar stays inside the screen and scrolls. Close is not left outside.</string>
-    <string name="action_recenter_bar">Park the bar at the top left</string>
-    <string name="recenter_sub">If the bar is still missing after a rotation, put it at the top left of the current screen.</string>
-    <string name="recenter_need_bar">Start the control bar first</string>
-    <string name="dock_offscreen">%1$s %2$d off screen</string>
-    <string name="continue_session_title">Continue these points</string>
-    <string name="continue_session_sub">%1$s · %2$d points. Markers show up at these coordinates when the bar opens.</string>
-    <string name="start_fresh">Start a new round</string>
-    <string name="screen_reading">Reading the screen size…</string>
+    
+<string name="orientation_portrait">portrait</string>
+    
+<string name="orientation_landscape">landscape</string>
+    
+<string name="orientation_now">Now %1$s</string>
+    
+<string name="first_run_title">Rotation should not lose the controls</string>
+    
+<string name="first_run_body">The bar stays in the same relative spot on the new screen. Touch points are not moved on their own, because the game relayouts. If a point leaves the screen, an edge mark appears, and this page can bring it back.</string>
+    
+<string name="first_run_dismiss">Got it</string>
+    
+<string name="section_radar">Touch points</string>
+    
+<string name="radar_empty_title">No touch points yet</string>
+    
+<string name="radar_empty_body">Start Single, Multi, or Record and the points show up here. After a portrait-to-landscape turn, anything past the short edge can be brought back from here.</string>
+    
+<string name="radar_all_inside">All %1$d points are on this screen</string>
+    
+<string name="radar_off_title">%1$d point(s) are off this screen</string>
+    
+<string name="radar_off_body">Coordinates stay in the pixels from before the rotation, so a click does not land on the wrong button after a game relayouts. Bring them back only when you choose to.</string>
+    
+<string name="radar_point_line">Point %1$d · %2$s</string>
+    
+<string name="radar_point_xy">x %1$d · y %2$d</string>
+    
+<string name="radar_point_off">Off the %1$s edge by %2$d px</string>
+    
+<string name="edge_left">left</string>
+    
+<string name="edge_right">right</string>
+    
+<string name="edge_top">top</string>
+    
+<string name="edge_bottom">bottom</string>
+    
+<string name="action_pull_one">Move to edge</string>
+    
+<string name="action_pull_all">Move all onto the screen edge</string>
+    
+<string name="action_reflow">Scale into this screen</string>
+    
+<string name="reflow_hint">Uses the width and height from before the rotation. If the game already relayouts, drag the points again after scaling.</string>
+    
+<string name="reflow_unavailable">Some points were dragged by hand after a rotation, or the previous screen size is unknown, so the whole set is not scaled.</string>
+    
+<string name="toast_pulled">Moved %1$d point(s) onto the screen</string>
+    
+<string name="toast_reflowed">Scaled into the current screen</string>
+    
+<string name="toast_reflow_skip">Can not scale this set</string>
+    
+<string name="kind_click">tap</string>
+    
+<string name="kind_drag_start">drag start</string>
+    
+<string name="kind_drag_end">drag end</string>
+    
+<string name="section_rhythms">Rhythm</string>
+    
+<string name="rhythm_hint">Writes the global press and swipe times. If points exist, each point gap and press time change too. Coordinates and the stop timer stay as they are.</string>
+    
+<string name="rhythm_burst">Game burst</string>
+    
+<string name="rhythm_burst_sub">16ms press, 30ms gap, runs until you stop. Real speed is still limited by serial system gestures.</string>
+    
+<string name="rhythm_signin">Slow confirm</string>
+    
+<string name="rhythm_signin_sub">80ms press, 450ms gap, one pass. For buttons that need the screen to catch up.</string>
+    
+<string name="rhythm_page">Page swipe</string>
+    
+<string name="rhythm_page_sub">380ms swipe, 700ms gap. Drag groups use this swipe time.</string>
+    
+<string name="rhythm_human">Less robotic</string>
+    
+<string name="rhythm_human_sub">36ms press, 120ms gap, with a small jitter.</string>
+    
+<string name="toast_preset">Applied “%1$s”</string>
+    
+<string name="section_schemes_home">Schemes</string>
+    
+<string name="scheme_empty_title">No schemes yet</string>
+    
+<string name="scheme_empty_body">Save from the control bar and the scheme shows up here. Loading does not move coordinates. If a rotation leaves them off target, bring them back from Touch points, then drag.</string>
+    
+<string name="scheme_loaded_idle">Loaded “%1$s”. Open the control bar to see these points.</string>
+    
+<string name="scheme_meta">%1$s · %2$d points</string>
+    
+<string name="scheme_load">Load</string>
+    
+<string name="section_guide">Rotation and use</string>
+    
+<string name="guide_rotate_title">Portrait to landscape</string>
+    
+<string name="guide_rotate_body">The bar keeps its relative place on the new screen. It does not follow the old portrait coordinates off the bottom. Points keep their pixels, and an edge mark shows the ones that left.</string>
+    
+<string name="guide_find_title">When a point disappears</string>
+    
+<string name="guide_find_body">Look for the off-screen mark on the edge, or the list on this page. Move to edge changes that coordinate. Scale into this screen scales the whole set.</string>
+    
+<string name="guide_record_title">Recording</string>
+    
+<string name="guide_record_body">Recording uses accessibility click events. Buttons drawn by the game itself are usually missed. Add those points from the bar.</string>
+    
+<string name="guide_root_title">Root and accessibility</string>
+    
+<string name="guide_root_body">Root only plays clicks. Recording still needs accessibility. If su is missing, the app does not quietly switch back.</string>
+    
+<string name="guide_bar_title">The bar itself</string>
+    
+<string name="guide_bar_body">Drag from the center, including when it is collapsed. If there are more buttons than fit, the bar stays inside the screen and scrolls. Close is not left outside.</string>
+    
+<string name="action_recenter_bar">Park the bar at the top left</string>
+    
+<string name="recenter_sub">If the bar is still missing after a rotation, put it at the top left of the current screen.</string>
+    
+<string name="recenter_need_bar">Start the control bar first</string>
+    
+<string name="dock_offscreen">%1$s %2$d off screen</string>
+    
+<string name="continue_session_title">Continue these points</string>
+    
+<string name="continue_session_sub">%1$s · %2$d points. Markers show up at these coordinates when the bar opens.</string>
+    
+<string name="start_fresh">Start a new round</string>
+    
+<string name="screen_reading">Reading the screen size…</string>
+    <string name="xp_dismiss">OK</string>
+    
+<string name="xp_open">View</string>
+    
+<string name="xp_section_prep">Before you start</string>
+    
+<string name="xp_prep_ready">Ready to start</string>
+    
+<string name="xp_prep_intro">Whatever is still missing says Enable on the right. When all three are done, drag the dot onto the real button.</string>
+    
+<string name="xp_prep_overlay">1. Overlay</string>
+    
+<string name="xp_prep_overlay_ok">The bar and dots can show</string>
+    
+<string name="xp_prep_overlay_need">Still off. Without it you cannot see the points or press play.</string>
+    
+<string name="xp_prep_method">2. Click method</string>
+    
+<string name="xp_prep_a11y_ok">Accessibility is on. Taps go out as system gestures.</string>
+    
+<string name="xp_prep_a11y_need">Accessibility mode is selected, but the service is off</string>
+    
+<string name="xp_prep_root_ok">Root is granted. Recording still needs Accessibility.</string>
+    
+<string name="xp_prep_root_need">Root is not granted. It will not quietly switch back to Accessibility.</string>
+    
+<string name="xp_prep_place">3. Drag the dot onto the button</string>
+    
+<string name="xp_prep_place_ok">You already have a scheme or a past run. Line the dots up again if the screen changes.</string>
+    
+<string name="xp_prep_place_need">The app does not guess the button. Use a starter below, or drag the dot after you start.</string>
+    
+<string name="xp_prep_go">Enable</string>
+    
+<string name="xp_section_recipes">Starters</string>
+    
+<string name="xp_recipes_intro">Applying one creates real points, with a short time limit on purpose. Drag the dots onto the game buttons, then press play.</string>
+    
+<string name="xp_recipe_center">Repeat the center</string>
+    
+<string name="xp_recipe_center_sub">One point in the middle of the screen. For Claim, OK, or Skip.</string>
+    
+<string name="xp_recipe_sides">Left then right</string>
+    
+<string name="xp_recipe_sides_sub">Two points, left and right, taking turns. For two skills, or attack and dodge.</string>
+    
+<string name="xp_recipe_scroll">Swipe up to page</string>
+    
+<string name="xp_recipe_scroll_sub">The finger moves upward. Most lists then reveal what is below.</string>
+    
+<string name="xp_recipe_triple">Three taps, one spot</string>
+    
+<string name="xp_recipe_triple_sub">Three taps in the same place, with a short wait between them.</string>
+    
+<string name="xp_recipe_missing">This starter does not exist.</string>
+    
+<string name="xp_recipe_no_screen">The screen size could not be read, so the points cannot be placed. Go back and open it again.</string>
+    
+<string name="xp_recipe_what">This will create</string>
+    
+<string name="xp_recipe_apply">Apply and start</string>
+    
+<string name="xp_recipe_save">Save to the library only</string>
+    
+<string name="xp_block_playing">A run is in progress. Press stop on the bar before applying or loading.</string>
+    
+<string name="xp_block_recording">Recording is in progress. Stop recording before applying or loading.</string>
+    
+<string name="xp_saved_need_overlay">Saved as “%1$s”. Overlay is still off. Load it from the library after you enable overlay.</string>
+    
+<string name="xp_saved_need_a11y">Saved as “%1$s”. Accessibility is still off. Load it from the library after you enable it.</string>
+    
+<string name="xp_saved_need_root">Saved as “%1$s”. Root is not granted, and it will not fall back to Accessibility. Load it after you grant Root.</string>
+    
+<string name="xp_applied_live">Switched to “%1$s”. The dots are on screen. Drag them onto the buttons, then press play.</string>
+    
+<string name="xp_applied_started">Opened “%1$s”. Back in the game, drag the dots onto the buttons, then press play on the bar.</string>
+    
+<string name="xp_saved_only">Saved “%1$s” in the library. The points on screen were left as they are.</string>
+    
+<string name="xp_could_not_save">This scheme could not be saved.</string>
+    
+<string name="xp_section_library">Schemes</string>
+    
+<string name="xp_library_intro">Stored on this phone. To move phones, export the text and paste it into Import. A matching name is not overwritten.</string>
+    
+<string name="xp_library_empty_title">No schemes yet</string>
+    
+<string name="xp_library_empty_body">Save from the control bar, or save a starter. A scheme stores points and timing, not the game screen.</string>
+    
+<string name="xp_library_export">Export all</string>
+    
+<string name="xp_library_import">Import</string>
+    
+<string name="xp_library_export_empty">Nothing to export yet</string>
+    
+<string name="xp_library_count">%1$d saved</string>
+    
+<string name="xp_scheme_unused">Not used yet</string>
+    
+<string name="xp_scheme_meta">%1$s · %2$d points</string>
+    
+<string name="xp_scheme_in_use">In use</string>
+    
+<string name="xp_scheme_missing">“%1$s” is gone. It may have just been deleted.</string>
+    
+<string name="xp_scheme_rename">Name</string>
+    
+<string name="xp_scheme_rename_save">Save name</string>
+    
+<string name="xp_scheme_name_empty">Enter a name first</string>
+    
+<string name="xp_scheme_name_long">Names can be at most 40 characters</string>
+    
+<string name="xp_scheme_name_dup">A scheme already has this name</string>
+    
+<string name="xp_scheme_renamed">Renamed to “%1$s”</string>
+    
+<string name="xp_scheme_note">Note</string>
+    
+<string name="xp_scheme_note_hint">Example: daily claim, portrait only</string>
+    
+<string name="xp_scheme_note_save">Save note</string>
+    
+<string name="xp_scheme_note_long">Notes can be at most 80 characters</string>
+    
+<string name="xp_scheme_note_saved">Note updated</string>
+    
+<string name="xp_scheme_duplicate">Duplicate</string>
+    
+<string name="xp_scheme_duplicated">Copied as “%1$s”</string>
+    
+<string name="xp_scheme_load">Load this scheme</string>
+    
+<string name="xp_scheme_delete">Delete this scheme</string>
+    
+<string name="xp_scheme_delete_confirm">Delete “%1$s”? It leaves the library only. Points already on screen stay.</string>
+    
+<string name="xp_scheme_delete_yes">Delete</string>
+    
+<string name="xp_scheme_deleted">Deleted “%1$s”</string>
+    
+<string name="xp_loaded_wait_overlay">Loaded “%1$s”. Overlay is still off. Start will use it after you enable overlay.</string>
+    
+<string name="xp_loaded_wait_a11y">Loaded “%1$s”. Accessibility is still off. Start will use it after you enable it.</string>
+    
+<string name="xp_loaded_wait_root">Loaded “%1$s”. Root is not granted, and it will not fall back to Accessibility. Start after you grant it.</string>
+    
+<string name="xp_loaded_live">Loaded “%1$s”. The dots are on screen. Drag them onto the buttons, then press play.</string>
+    
+<string name="xp_loaded_started">Opened “%1$s”. Back in the game, drag the dots onto the buttons, then press play.</string>
+    
+<string name="xp_scheme_offscreen">%1$d points are outside the current screen. Rotation and a new phone do not move them. Drag them again after loading.</string>
+    
+<string name="xp_scheme_onscreen">On this screen, every point is inside the edges. Still line them up again if the game or the orientation changes.</string>
+    
+<string name="xp_scheme_screen_unknown">The screen size could not be read, so these points were not checked against the edges.</string>
+    
+<string name="xp_scheme_steps">Where the points are</string>
+    
+<string name="xp_scheme_no_steps">This scheme has no points yet. A recording can be empty until you add some.</string>
+    
+<string name="xp_scheme_more">%1$d more points are not listed</string>
+    
+<string name="xp_node_line">Point %1$d · %2$s · %3$s · %4$s</string>
+    
+<string name="xp_node_line_unknown">Point %1$d · %2$s</string>
+    
+<string name="xp_place_h_low">toward the left</string>
+    
+<string name="xp_place_h_mid">centered horizontally</string>
+    
+<string name="xp_place_h_high">toward the right</string>
+    
+<string name="xp_place_h_off_low">past the left edge</string>
+    
+<string name="xp_place_h_off_high">past the right edge</string>
+    
+<string name="xp_place_v_low">toward the top</string>
+    
+<string name="xp_place_v_mid">centered vertically</string>
+    
+<string name="xp_place_v_high">toward the bottom</string>
+    
+<string name="xp_place_v_off_low">past the top edge</string>
+    
+<string name="xp_place_v_off_high">past the bottom edge</string>
+    
+<string name="xp_act_tap">%1$d tap(s), then wait %2$d ms</string>
+    
+<string name="xp_act_drag_start">swipe start, then wait %1$d ms</string>
+    
+<string name="xp_act_drag_end">swipe end</string>
+    
+<string name="xp_section_cap">Playback limit</string>
+    
+<string name="xp_cap_intro">Playback stops when the time is up. Cycle count stays as it is. If you change this during a run, the next time check uses the new limit.</string>
+    
+<string name="xp_cap_30">30 seconds</string>
+    
+<string name="xp_cap_120">2 minutes</string>
+    
+<string name="xp_cap_600">10 minutes</string>
+    
+<string name="xp_cap_none">No limit</string>
+    
+<string name="xp_cap_custom">Custom: %1$s</string>
+    
+<string name="xp_cap_custom_sub">Set from the bar parameters. Pick a row above to use a common limit.</string>
+    
+<string name="xp_cap_set">Playback limit is now %1$s</string>
+    
+<string name="xp_span_unlimited">no limit</string>
+    
+<string name="xp_span_seconds">%1$d seconds</string>
+    
+<string name="xp_span_minutes">%1$d minutes</string>
+    
+<string name="xp_span_min_sec">%1$d min %2$d sec</string>
+    
+<string name="xp_span_ms">%1$d ms</string>
+    
+<string name="xp_cycles_inf">Infinite cycles</string>
+    
+<string name="xp_cycles_n">%1$d cycles</string>
+    
+<string name="xp_tap_ms">press %1$d ms</string>
+    
+<string name="xp_swipe_ms">swipe %1$d ms</string>
+    
+<string name="xp_jitter_on">jitter on</string>
+    
+<string name="xp_jitter_off">jitter off</string>
+    
+<string name="xp_summary">%1$s · limit %2$s · %3$s · %4$s</string>
+    
+<string name="xp_section_log">Last runs</string>
+    
+<string name="xp_log_empty_title">No runs yet</string>
+    
+<string name="xp_log_empty_body">After you press play, this keeps how many taps landed, which cycle you reached, and why it stopped. A failed start is kept too.</string>
+    
+<string name="xp_log_clear">Clear history</string>
+    
+<string name="xp_log_clear_empty">Nothing to clear</string>
+    
+<string name="xp_log_confirm">Clear the run history? Schemes stay.</string>
+    
+<string name="xp_log_yes">Clear</string>
+    
+<string name="xp_log_cleared">Run history cleared</string>
+    
+<string name="xp_log_actions">%1$d taps</string>
+    
+<string name="xp_log_user">You pressed stop · cycle %1$d</string>
+    
+<string name="xp_log_cycles">Cycles finished · %1$d</string>
+    
+<string name="xp_log_time">Hit the time limit · cycle %1$d</string>
+    
+<string name="xp_log_error">Did not finish: %1$s</string>
+    
+<string name="xp_log_error_plain">Did not finish</string>
+    
+<string name="xp_log_cleared_run">Stopped because the points were cleared</string>
+    
+<string name="xp_log_unnamed">Untitled points</string>
+    
+<string name="xp_log_line">%1$s · %2$s · %3$s</string>
+    
+<string name="xp_just_now">Just now</string>
+    
+<string name="xp_minutes_ago">%1$d min ago</string>
+    
+<string name="xp_today">Today %1$s</string>
+    
+<string name="xp_yesterday">Yesterday %1$s</string>
+    
+<string name="xp_older">%1$d/%2$d %3$s</string>
+    
+<string name="xp_backend_a11y">Accessibility</string>
+    
+<string name="xp_backend_root">Root</string>
+    
+<string name="xp_section_troubles">When something is wrong</string>
+    
+<string name="xp_troubles_intro">Open a row to see what this app actually does. Nothing here changes your schemes.</string>
+    
+<string name="xp_tr_effect">Taps do nothing</string>
+    
+<string name="xp_tr_effect_body">Check that the permission is really on. If the system turns Accessibility off, playback stops and the reason is kept. A finger on the screen can make that one tap get skipped; later cycles continue. If Root is selected but not granted, it does not quietly use Accessibility.</string>
+    
+<string name="xp_tr_record">The game will not record</string>
+    
+<string name="xp_tr_record_body">Recording only hears click events from the system. A game that draws its own picture usually has none, so the recording stays empty. Use a starter or Add point on the bar, then drag the dot. Root does not make recording see inside the game.</string>
+    
+<string name="xp_tr_rotate">After rotating, the point misses the button</string>
+    
+<string name="xp_tr_rotate_body">Points are stored as screen pixels and are not moved when you rotate. The game rearranges itself too. Drag the points again in landscape, and save a separate scheme if you need both. A point outside the screen is still tapped at its old coordinate. The scheme page tells you how many are outside.</string>
+    
+<string name="xp_tr_runaway">It might keep tapping</string>
+    
+<string name="xp_tr_runaway_body">An empty cycle count means infinite. Set the playback limit to 30 seconds or 2 minutes first. Press stop on the bar to end a run; closing the bar stops it too. Starters include a short limit. Schemes you saved earlier keep the timing they were saved with.</string>
+    
+<string name="xp_tr_finger">While your finger is down</string>
+    
+<string name="xp_tr_finger_body">Accessibility cannot be a second finger next to yours. The system cancels the gesture being sent. The app retries for a short moment, then skips that tap and keeps the rest of the run. Root can act as another finger when it can write to the real touch device.</string>
+    
+<string name="xp_tr_root">When Root fails</string>
+    
+<string name="xp_tr_root_body">If su is missing, the grant is denied, or the connection drops, playback stops and the reason is shown. Overlay is still required. Recording still needs Accessibility even when Root is selected.</string>
+    
+<string name="xp_import_title">Import schemes</string>
+    
+<string name="xp_import_intro">Paste text exported from another phone. A matching name becomes “name 2” and does not replace the scheme you already have.</string>
+    
+<string name="xp_import_hint">Paste here</string>
+    
+<string name="xp_import_check">Check</string>
+    
+<string name="xp_import_checking">Checking this text…</string>
+    
+<string name="xp_import_empty">Paste something first</string>
+    
+<string name="xp_import_bad">This is not an AutoClick scheme export. Use Export all from this app, not some other backup.</string>
+    
+<string name="xp_import_none">Nothing in here can be used as a scheme.</string>
+    
+<string name="xp_import_huge">This is too long, or it has too many schemes. Paste only a scheme export.</string>
+    
+<string name="xp_import_preview">%1$d schemes can be imported</string>
+    
+<string name="xp_import_renamed_h">%1$d share a name and will be stored under a new name</string>
+    
+<string name="xp_import_skipped">Skipped %1$d more (no name, or not a click scheme)</string>
+    
+<string name="xp_import_go">Import</string>
+    
+<string name="xp_import_done">Imported %1$d</string>
+    
+<string name="xp_import_more">%1$d more renames are not listed</string>
+    
+<string name="xp_import_arrow">%1$s → %2$s</string>
+    
+<string name="xp_export_title">Export schemes</string>
+    
+<string name="xp_export_intro">This text is only points, timing, and notes. No account. Copy it, then paste into Import on the other phone.</string>
+    
+<string name="xp_export_empty">There are no schemes to export.</string>
+    
+<string name="xp_export_copy">Copy</string>
+    
+<string name="xp_export_share">Share</string>
+    
+<string name="xp_export_copied">Copied. On the other phone, open Schemes, then Import, and paste.</string>
+    
+<string name="xp_export_share_title">AutoClick schemes</string>
+    
+<string name="xp_export_share_fail">Share could not be opened. Use Copy instead.</string>
+    
+<string name="xp_staged_sub">Will open “%1$s”. The dots are ready. Drag them after it starts.</string>
+    
+<string name="xp_staged_unnamed">A set of points is loaded. Start opens the bar directly and does not ask for a type again.</string>
+    
+<string name="xp_staged_drop">Choose a type instead</string>
+    
+<string name="xp_staged_drop_sub">Clears the points loaded for this start. Schemes in the library stay.</string>
+    
+<string name="xp_staged_dropped">Cleared the points loaded for this start</string>
+    
+<string name="xp_uncapped_title">This run has no limit</string>
+    
+<string name="xp_uncapped_sub">Cycles are infinite and there is no time limit. Tap to set 30 seconds before it keeps going.</string>
+    
+<string name="xp_recipe_burst">Short burst</string>
+    
+<string name="xp_recipe_burst_sub">A fast run of taps on one point, then it stops. For a button that wants a flurry, not an endless hold.</string>
+    
+<string name="xp_recipe_careful">Slow press</string>
+    
+<string name="xp_recipe_careful_sub">A longer press and a longer gap. For confirm dialogs that ignore a very fast tap.</string>
+    
+<string name="xp_recipe_list">Page, then wait</string>
+    
+<string name="xp_recipe_list_sub">One swipe up, then a pause so the list can settle. For lists that animate.</string>
+    
+<string name="xp_recipe_checkin">Check-in, then confirm</string>
+    
+<string name="xp_recipe_checkin_sub">A tap toward the bottom, a wait, then another tap. For a daily check-in that still needs OK.</string>
+    
+<string name="xp_search_hint">Find a name or note</string>
+    
+<string name="xp_sort_row">Sort</string>
+    
+<string name="xp_sort_recent">Recently used</string>
+    
+<string name="xp_sort_name">Name</string>
+    
+<string name="xp_sort_to_name">Sort by name</string>
+    
+<string name="xp_sort_to_recent">Sort by recent</string>
+    
+<string name="xp_search_none">No scheme matches “%1$s”</string>
+    
+<string name="xp_search_none_sub">Names and notes are both searched. Clear the text to see the full list.</string>
+    
+<string name="xp_search_clear">Clear search</string>
+    
+<string name="xp_log_open_count">See all (%1$d)</string>
+    
+<string name="xp_log_page">Run log</string>
+    
+<string name="xp_log_page_intro">Open a run to read why it stopped. If the scheme is still saved, you can load it again.</string>
+    
+<string name="xp_log_detail">This run</string>
+    
+<string name="xp_log_reason">Why it stopped</string>
+    
+<string name="xp_log_cycle_row">Reached cycle %1$d</string>
+    
+<string name="xp_log_duration">Took %1$s</string>
+    
+<string name="xp_log_under_second">under 1 second</string>
+    
+<string name="xp_log_backend">Click method</string>
+    
+<string name="xp_log_again">Run it again</string>
+    
+<string name="xp_log_reload">Load this scheme again</string>
+    
+<string name="xp_log_no_scheme">“%1$s” is no longer in the library. This record stays.</string>
+    
+<string name="xp_log_no_label">This run had no scheme name, so it cannot be loaded again.</string>
+    
+<string name="xp_log_missing">This record is already gone.</string>
+    
+<string name="xp_fix_title">Not ready to start</string>
+    
+<string name="xp_fix_overlay">Overlay is off. Without it you cannot see the dots or press play.</string>
+    
+<string name="xp_fix_a11y">Accessibility is off. The current click method needs system gestures.</string>
+    
+<string name="xp_fix_root">Root is not granted. It will not switch back to Accessibility.</string>
+    
+<string name="xp_fix_go">Open this setting</string>
+    
+<string name="xp_fix_root_go">Grant Root</string>
+    
+<string name="xp_prep_status">The rows below are status only. The button above opens the one that is still off.</string>
+    
+<string name="xp_search_count">%1$d of %2$d</string>
+    
+<string name="xp_replace_new">%1$d points on screen are not saved. Switching to “%2$s” clears them.</string>
+    
+<string name="xp_replace_edit">“%1$s” has unsaved edits (%2$d points). Switching to “%3$s” clears those edits.</string>
+    
+<string name="xp_replace_go">Switch anyway</string>
+    
+<string name="xp_undo_title">Deleted “%1$s”</string>
+    
+<string name="xp_undo_body">Undo puts this scheme back, with its points, timing, and note. Going back drops the undo.</string>
+    
+<string name="xp_undo">Undo</string>
+    
+<string name="xp_undo_done">Restored “%1$s”</string>
+    
+<string name="xp_undo_renamed">That name was taken, so it was restored as “%1$s”</string>
 </resources>
 

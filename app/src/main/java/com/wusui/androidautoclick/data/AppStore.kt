@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
+import com.wusui.androidautoclick.content.PlayLogCodec
+import com.wusui.androidautoclick.content.PlayRecord
+import com.wusui.androidautoclick.content.SchemeLibrary
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.ClickPresets
 import com.wusui.androidautoclick.engine.GlobalParams
@@ -72,12 +75,20 @@ object AppStore {
     private val _orientationHintDismissed = MutableStateFlow(false)
     val orientationHintDismissed: StateFlow<Boolean> = _orientationHintDismissed.asStateFlow()
 
+    /** Name of the scheme currently on screen. Empty when the points are unsaved. */
+    private val _activeSchemeName = MutableStateFlow("")
+    val activeSchemeName: StateFlow<String> = _activeSchemeName.asStateFlow()
+
+    private val _playLog = MutableStateFlow<List<PlayRecord>>(emptyList())
+    val playLog: StateFlow<List<PlayRecord>> = _playLog.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         loadSchemes()
         loadParams()
         loadLiveSession()
+        loadPlayLog()
         _barVertical.value = prefs?.getBoolean("barVertical", false) ?: false
         _barSize.value = (prefs?.getInt("barSize", 1) ?: 1).coerceIn(0, 2)
         val savedLang = prefs?.getString("appLanguage", null)
@@ -134,6 +145,7 @@ object AppStore {
         _type.value = type
         _deleteMode.value = false
         _sessionOpen.value = true
+        _activeSchemeName.value = ""
         val (sw, sh) = currentScreen(metricsContext)
         val cx = if (sw > 1) sw / 2f else 540f
         val cy = if (sh > 1) sh / 2f else 960f
@@ -163,6 +175,7 @@ object AppStore {
         _deleteMode.value = false
         _nodes.value = emptyList()
         _pointFrame.value = PointFrame.UNKNOWN
+        _activeSchemeName.value = ""
         persistLiveSession(durable = true)
     }
 
@@ -350,13 +363,17 @@ object AppStore {
         if (name.isBlank()) return SaveSchemeResult.REJECTED
         if (_nodes.value.isEmpty() && _type.value != SessionType.RECORD) return SaveSchemeResult.REJECTED
         val frame = _pointFrame.value
+        val trimmed = name.trim()
+        val existing = _schemes.value[trimmed]
         val scheme = Scheme(
-            name = name.trim(),
+            name = trimmed,
             type = _type.value,
             nodes = _nodes.value.map { it.copy() },
             params = _params.value,
             frameW = if (frame.known) frame.width else 0,
-            frameH = if (frame.known) frame.height else 0
+            frameH = if (frame.known) frame.height else 0,
+            note = existing?.note.orEmpty(),
+            lastUsedAt = System.currentTimeMillis()
         )
         val previous = _schemes.value
         _schemes.value = previous + (scheme.name to scheme)
@@ -364,21 +381,29 @@ object AppStore {
             _schemes.value = previous
             return SaveSchemeResult.NOT_WRITTEN
         }
+        _activeSchemeName.value = trimmed
         return SaveSchemeResult.SAVED
     }
 
     fun useScheme(name: String): Boolean {
         val s = _schemes.value[name] ?: return false
-        _type.value = s.type
-        _nodes.value = s.nodes.map { it.copy(id = UUID.randomUUID().toString()) }
-        _params.value = s.params
+        val used = s.copy(lastUsedAt = System.currentTimeMillis())
+        val previous = _schemes.value
+        _schemes.value = previous + (used.name to used)
+        if (!persistSchemes()) {
+            _schemes.value = previous
+        }
+        _type.value = used.type
+        _nodes.value = used.nodes.map { it.copy(id = UUID.randomUUID().toString()) }
+        _params.value = used.params
         _sessionOpen.value = true
         _deleteMode.value = false
-        _pointFrame.value = if (s.frameW > 1 && s.frameH > 1) {
-            PointFrame(s.frameW, s.frameH)
+        _pointFrame.value = if (used.frameW > 1 && used.frameH > 1) {
+            PointFrame(used.frameW, used.frameH)
         } else {
             PointFrame.UNKNOWN
         }
+        _activeSchemeName.value = used.name
         persistParams()
         persistLiveSession(durable = true)
         return true
@@ -389,6 +414,114 @@ object AppStore {
         if (name !in previous) return
         _schemes.value = previous - name
         if (!persistSchemes()) _schemes.value = previous
+        if (_activeSchemeName.value == name) _activeSchemeName.value = ""
+    }
+
+    /** Held only so the scheme screen can undo a delete. Not written to disk. */
+    private var undoScheme: Scheme? = null
+
+    fun holdUndo(scheme: Scheme) {
+        undoScheme = scheme
+    }
+
+    fun peekUndo(): Scheme? = undoScheme
+
+    fun takeUndo(): Scheme? = undoScheme.also { undoScheme = null }
+
+    fun discardUndo() {
+        undoScheme = null
+    }
+
+    private fun schemeList(): List<Scheme> = _schemes.value.values.toList()
+
+    private fun replaceSchemes(schemes: List<Scheme>): Boolean {
+        val previous = _schemes.value
+        val map = linkedMapOf<String, Scheme>()
+        schemes.forEach { map[it.name] = it }
+        _schemes.value = map
+        if (!persistSchemes()) {
+            _schemes.value = previous
+            return false
+        }
+        return true
+    }
+
+    /** @return the name the scheme was stored under. Empty if it could not be restored. */
+    fun restoreScheme(scheme: Scheme): String {
+        val (next, name) = SchemeLibrary.restore(schemeList(), scheme)
+        if (name.isEmpty()) return ""
+        if (!replaceSchemes(next)) return ""
+        return name
+    }
+
+    /** Store a new scheme without touching the points currently on screen. */
+    fun storeScheme(scheme: Scheme, markUsed: Boolean): String {
+        val usedAt = if (markUsed) System.currentTimeMillis() else null
+        val (next, name) = SchemeLibrary.adding(schemeList(), scheme, usedAt)
+        if (name.isEmpty()) return ""
+        if (!replaceSchemes(next)) return ""
+        return name
+    }
+
+    fun openPrepared(type: SessionType, nodes: List<TouchNode>, params: GlobalParams, schemeName: String) {
+        _type.value = type
+        _nodes.value = nodes.map { it.copy() }
+        setParams(params)
+        _sessionOpen.value = true
+        _deleteMode.value = false
+        _activeSchemeName.value = schemeName
+        persistLiveSession(durable = true)
+    }
+
+    fun renameScheme(from: String, rawTo: String): SchemeLibrary.Rename {
+        return when (val edit = SchemeLibrary.rename(schemeList(), from, rawTo)) {
+            is SchemeLibrary.Rename.Ok -> {
+                if (!replaceSchemes(edit.schemes)) return edit
+                if (_activeSchemeName.value == from) _activeSchemeName.value = edit.name
+                edit
+            }
+            else -> edit
+        }
+    }
+
+    fun updateSchemeNote(name: String, rawNote: String): SchemeLibrary.NoteEdit {
+        return when (val edit = SchemeLibrary.withNote(schemeList(), name, rawNote)) {
+            is SchemeLibrary.NoteEdit.Ok -> {
+                replaceSchemes(edit.schemes)
+                edit
+            }
+            else -> edit
+        }
+    }
+
+    fun duplicateScheme(name: String): String? {
+        val copied = SchemeLibrary.duplicate(schemeList(), name) ?: return null
+        if (!replaceSchemes(copied.first)) return null
+        return copied.second
+    }
+
+    fun commitImport(schemes: List<Scheme>) {
+        if (schemes.isEmpty()) return
+        var next = schemeList()
+        schemes.forEach { incoming ->
+            val (added, _) = SchemeLibrary.adding(next, incoming, incoming.lastUsedAt.takeIf { it > 0L })
+            next = added
+        }
+        replaceSchemes(next)
+    }
+
+    fun sortedSchemes(): List<Scheme> = SchemeLibrary.sortedForDisplay(_schemes.value.values)
+
+    fun exportText(): String = com.wusui.androidautoclick.content.SchemeCodec.exportEnvelope(sortedSchemes())
+
+    fun appendPlay(record: PlayRecord) {
+        _playLog.update { (listOf(record) + it).take(12) }
+        persistPlayLog()
+    }
+
+    fun clearPlayLog() {
+        _playLog.value = emptyList()
+        persistPlayLog()
     }
 
     fun snapshotScheme(name: String = "目前"): Scheme {
@@ -399,7 +532,9 @@ object AppStore {
             _nodes.value,
             _params.value,
             frameW = if (frame.known) frame.width else 0,
-            frameH = if (frame.known) frame.height else 0
+            frameH = if (frame.known) frame.height else 0,
+            note = _schemes.value[_activeSchemeName.value]?.note.orEmpty(),
+            lastUsedAt = System.currentTimeMillis()
         )
     }
 
@@ -519,5 +654,14 @@ object AppStore {
         }
         val editor = prefs?.edit()?.putString(KEY_LIVE, text) ?: return
         if (durable) editor.commit() else editor.apply()
+    }
+
+    private fun loadPlayLog() {
+        val raw = prefs?.getString("playLog", null) ?: return
+        PlayLogCodec.decode(raw)?.let { _playLog.value = it.take(12) }
+    }
+
+    private fun persistPlayLog() {
+        prefs?.edit()?.putString("playLog", PlayLogCodec.encode(_playLog.value))?.apply()
     }
 }

@@ -72,7 +72,11 @@ data class Scheme(
     val params: GlobalParams = GlobalParams(),
     /** Screen the coordinates were saved on. 0 = unknown (older schemes). */
     val frameW: Int = 0,
-    val frameH: Int = 0
+    val frameH: Int = 0,
+    /** Short reminder shown in the library. Empty when the user has not written one. */
+    val note: String = "",
+    /** Wall-clock millis of the last load or save. 0 means it has not been used. */
+    val lastUsedAt: Long = 0L
 )
 
 data class EngineStatus(

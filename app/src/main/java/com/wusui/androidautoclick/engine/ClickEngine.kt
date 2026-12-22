@@ -4,6 +4,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.wusui.androidautoclick.R
+import com.wusui.androidautoclick.content.PlayRecord
+import com.wusui.androidautoclick.content.PlaybackFacts
+import com.wusui.androidautoclick.content.StopReason
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.ScreenMetrics
@@ -43,6 +46,7 @@ object ClickEngine {
     private var generation = 0
     private var cursor = PlaybackPlan.PlaybackCursor()
     private var startElapsed = 0L
+    private var startWallMs = 0L
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
     private var screenInteractive = true
@@ -85,6 +89,7 @@ object ClickEngine {
         consecutiveFails = 0
         AppStore.setDeleteMode(false)
         startElapsed = SystemClock.elapsedRealtime()
+        startWallMs = System.currentTimeMillis()
         dispatcher.reset()
         RootClickBackend.resetQueue()
         _status.value = EngineStatus(running = true, message = msg(R.string.status_running), lastError = "")
@@ -126,7 +131,13 @@ object ClickEngine {
     }
 
     fun stop() {
+        finish(StopReason.USER, finishedAllCycles = false)
+    }
+
+    private fun finish(reason: StopReason, finishedAllCycles: Boolean) {
         val was = _status.value.running
+        val snap = _status.value
+        val resolved = PlaybackFacts.resolveStopReason(reason, snap.lastError)
         generation++
         dispatcher.reset()
         RootClickBackend.resetQueue()
@@ -134,6 +145,25 @@ object ClickEngine {
         consecutiveFails = 0
         _status.update {
             it.copy(running = false, message = if (was) msg(R.string.status_stopped) else it.message)
+        }
+        if (was) {
+            try {
+                AppStore.appendPlay(
+                    PlayRecord(
+                        id = java.util.UUID.randomUUID().toString(),
+                        startedAtEpochMs = startWallMs,
+                        endedAtEpochMs = System.currentTimeMillis(),
+                        actions = snap.totalActions,
+                        cycleOrdinal = (cursor.cycleIndex + 1).coerceAtLeast(1),
+                        finishedAllCycles = finishedAllCycles,
+                        reason = resolved,
+                        error = if (resolved == StopReason.ERROR) snap.lastError else "",
+                        label = AppStore.activeSchemeName.value,
+                        backend = if (useRootBackend()) PlayRecord.BACKEND_ROOT else PlayRecord.BACKEND_ACCESSIBILITY
+                    )
+                )
+            } catch (_: Exception) {
+            }
         }
         AppStore.appContext?.let { ClickNotification.cancel(it) }
     }
@@ -248,14 +278,16 @@ object ClickEngine {
         val params = AppStore.params.value
         val elapsed = SystemClock.elapsedRealtime() - startElapsed
         if (RunTiming.deadlineReached(params.stopAfterMs, elapsed)) {
-            stop(); return
+            finish(StopReason.TIME_LIMIT, finishedAllCycles = false); return
         }
         val items = PlaybackPlan.build(AppStore.orderedNodes())
         val (nextCursor, decision) = PlaybackPlan.advance(cursor, items, params.cycleCount)
         when (decision) {
-            PlaybackPlan.Decision.StopEmpty,
+            PlaybackPlan.Decision.StopEmpty -> {
+                finish(StopReason.EMPTY, finishedAllCycles = false); return
+            }
             PlaybackPlan.Decision.StopDone -> {
-                stop(); return
+                finish(StopReason.CYCLE_LIMIT, finishedAllCycles = true); return
             }
             is PlaybackPlan.Decision.Run -> {
                 cursor = nextCursor
@@ -304,7 +336,7 @@ object ClickEngine {
         if (!stillCurrent(gen)) return
         val elapsed = SystemClock.elapsedRealtime() - startElapsed
         if (RunTiming.deadlineReached(AppStore.params.value.stopAfterMs, elapsed)) {
-            stop(); return
+            finish(StopReason.TIME_LIMIT, finishedAllCycles = false); return
         }
         if (done >= RepeatCount.resolve(node.clickCount)) {
             finishStep(gen, decision)

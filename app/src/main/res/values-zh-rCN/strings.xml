@@ -1,226 +1,899 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AutoClick</string>
-    <string name="accessibility_service_description">用于在其他应用中执行精准自动点击与手势。仅在您主动开启时运作，不会收集任何数据。</string>
+    
+<string name="accessibility_service_description">用于在其他应用中执行精准自动点击与手势。仅在您主动开启时运作，不会收集任何数据。</string>
 
-    <string name="version_line">%1$s · 悬浮控制</string>
-    <string name="section_permissions">权限</string>
-    <string name="a11y_title">无障碍服务</string>
-    <string name="a11y_on">已开启</string>
-    <string name="a11y_off_hint">设置 → 无障碍 → AutoClick</string>
-    <string name="go_enable">去开启</string>
-    <string name="overlay_title">悬浮窗</string>
-    <string name="overlay_on">已开启</string>
-    <string name="overlay_off_hint">显示控制栏与触控点</string>
+    
+<string name="version_line">%1$s · 悬浮控制</string>
+    
+<string name="section_permissions">权限</string>
+    
+<string name="a11y_title">无障碍服务</string>
+    
+<string name="a11y_on">已开启</string>
+    
+<string name="a11y_off_hint">设置 → 无障碍 → AutoClick</string>
+    
+<string name="go_enable">去开启</string>
+    
+<string name="overlay_title">悬浮窗</string>
+    
+<string name="overlay_on">已开启</string>
+    
+<string name="overlay_off_hint">显示控制栏与触控点</string>
 
-    <string name="section_control_bar">控制栏</string>
-    <string name="bar_orientation">排列方向</string>
-    <string name="bar_vertical_now">当前：竖排</string>
-    <string name="bar_horizontal_now">当前：横排</string>
-    <string name="bar_to_horizontal">改横排</string>
-    <string name="bar_to_vertical">改竖排</string>
-    <string name="bar_size">控制栏大小</string>
-    <string name="bar_size_hint">当前：%1$s（点击循环：小→中→大）</string>
-    <string name="size_s">小</string>
-    <string name="size_m">中</string>
-    <string name="size_l">大</string>
+    
+<string name="section_control_bar">控制栏</string>
+    
+<string name="bar_orientation">排列方向</string>
+    
+<string name="bar_vertical_now">当前：竖排</string>
+    
+<string name="bar_horizontal_now">当前：横排</string>
+    
+<string name="bar_to_horizontal">改横排</string>
+    
+<string name="bar_to_vertical">改竖排</string>
+    
+<string name="bar_size">控制栏大小</string>
+    
+<string name="bar_size_hint">当前：%1$s（点击循环：小→中→大）</string>
+    
+<string name="size_s">小</string>
+    
+<string name="size_m">中</string>
+    
+<string name="size_l">大</string>
 
-    <string name="section_start">开始</string>
-    <string name="bar_running_title">控制栏运行中</string>
-    <string name="bar_running_sub">可回桌面继续操作；或在此关闭</string>
-    <string name="close">关闭</string>
-    <string name="start_autoc_title">开始 AUTO-C</string>
-    <string name="start_ready_sub">选择单点／多点／录制</string>
-    <string name="start_need_perm">请先开权限</string>
-    <string name="start">开始</string>
-    <string name="section_start_type">开始类型</string>
-    <string name="session_single">单点</string>
-    <string name="session_multi">多点</string>
-    <string name="session_record">录制</string>
-    <string name="session_single_sub">一个可拖触控点</string>
-    <string name="session_multi_sub">多点＋拖拽组</string>
-    <string name="session_record_sub">录制点击（自绘画面需手动加点）</string>
-    <string name="cancel">取消</string>
+    
+<string name="section_start">开始</string>
+    
+<string name="bar_running_title">控制栏运行中</string>
+    
+<string name="bar_running_sub">可回桌面继续操作；或在此关闭</string>
+    
+<string name="close">关闭</string>
+    
+<string name="start_autoc_title">开始 AUTO-C</string>
+    
+<string name="start_ready_sub">选择单点／多点／录制</string>
+    
+<string name="start_need_perm">请先开权限</string>
+    
+<string name="start">开始</string>
+    
+<string name="section_start_type">开始类型</string>
+    
+<string name="session_single">单点</string>
+    
+<string name="session_multi">多点</string>
+    
+<string name="session_record">录制</string>
+    
+<string name="session_single_sub">一个可拖触控点</string>
+    
+<string name="session_multi_sub">多点＋拖拽组</string>
+    
+<string name="session_record_sub">录制点击（自绘画面需手动加点）</string>
+    
+<string name="cancel">取消</string>
 
-    <string name="section_language">语言</string>
-    <string name="lang_row_title">界面语言</string>
-    <string name="lang_zh_hant">繁體中文</string>
-    <string name="lang_zh_hans">简体中文</string>
-    <string name="lang_en">English</string>
+    
+<string name="section_language">语言</string>
+    
+<string name="lang_row_title">界面语言</string>
+    
+<string name="lang_zh_hant">繁體中文</string>
+    
+<string name="lang_zh_hans">简体中文</string>
+    
+<string name="lang_en">English</string>
 
-    <string name="section_help">说明</string>
-    <string name="help_title">操作概要</string>
-    <string name="help_body">控制栏黑白平面图标，可调横竖／大小、以中心拖动（收起亦可）。触控点需明显拖动才会改位置（轻点或轻微位移不会移动）；长按调间隔／次数／点击时长。末点间隔＝下一轮循环等待。</string>
+    
+<string name="section_help">说明</string>
+    
+<string name="help_title">操作概要</string>
+    
+<string name="help_body">控制栏黑白平面图标，可调横竖／大小、以中心拖动（收起亦可）。触控点需明显拖动才会改位置（轻点或轻微位移不会移动）；长按调间隔／次数／点击时长。末点间隔＝下一轮循环等待。方案在主画面的方案库管理，也可导出到另一支手机。</string>
 
-    <string name="section_about">关于</string>
-    <string name="about_title">版本信息</string>
-    <string name="about_body">AutoClick %1$s（build %2$d）\n悬浮控制栏 · 单点／多点／录制</string>
+    
+<string name="section_about">关于</string>
+    
+<string name="about_title">版本信息</string>
+    
+<string name="about_body">AutoClick %1$s（build %2$d）\n悬浮控制栏 · 单点／多点／录制</string>
 
-    <string name="action_start">开始</string>
-    <string name="action_stop">停止</string>
-    <string name="action_add_point">加点</string>
-    <string name="action_drag">拖拽</string>
-    <string name="action_delete">删除</string>
-    <string name="action_delete_pick">选删</string>
-    <string name="action_record">录制</string>
-    <string name="action_record_stop">停录</string>
-    <string name="action_save">保存</string>
-    <string name="action_scheme">方案</string>
-    <string name="action_params">参数</string>
-    <string name="action_collapse">收起</string>
-    <string name="action_expand">展开</string>
-    <string name="action_close">关闭</string>
+    
+<string name="action_start">开始</string>
+    
+<string name="action_stop">停止</string>
+    
+<string name="action_add_point">加点</string>
+    
+<string name="action_drag">拖拽</string>
+    
+<string name="action_delete">删除</string>
+    
+<string name="action_delete_pick">选删</string>
+    
+<string name="action_record">录制</string>
+    
+<string name="action_record_stop">停录</string>
+    
+<string name="action_save">保存</string>
+    
+<string name="action_scheme">方案</string>
+    
+<string name="action_params">参数</string>
+    
+<string name="action_collapse">收起</string>
+    
+<string name="action_expand">展开</string>
+    
+<string name="action_close">关闭</string>
 
-    <string name="toast_delete_hint">点一个触控点／拖拽组以删除</string>
-    <string name="toast_delete_cancel">已取消删除</string>
-    <string name="toast_popup_fail">无法显示浮窗：%1$s</string>
-    <string name="node_popup_title">触控点 %1$d（长按调整）</string>
-    <string name="node_interval_cycle">手势完成后等待(ms)＝下轮循环</string>
-    <string name="node_interval">手势完成后等待(ms)</string>
-    <string name="node_rhythm_hint">实际节奏≈按下时长+此间隔；手势必须串行，1ms 做不到「每毫秒一点」</string>
-    <string name="node_tap_duration">点击时长(ms,≥1)</string>
-    <string name="node_click_count">单次点击次数</string>
-    <string name="apply">应用</string>
-    <string name="toast_node_updated">已更新点 %1$d</string>
+    
+<string name="toast_delete_hint">点一个触控点／拖拽组以删除</string>
+    
+<string name="toast_delete_cancel">已取消删除</string>
+    
+<string name="toast_popup_fail">无法显示浮窗：%1$s</string>
+    
+<string name="node_popup_title">触控点 %1$d（长按调整）</string>
+    
+<string name="node_interval_cycle">手势完成后等待(ms)＝下轮循环</string>
+    
+<string name="node_interval">手势完成后等待(ms)</string>
+    
+<string name="node_rhythm_hint">实际节奏≈按下时长+此间隔；手势必须串行，1ms 做不到「每毫秒一点」</string>
+    
+<string name="node_tap_duration">点击时长(ms,≥1)</string>
+    
+<string name="node_click_count">单次点击次数</string>
+    
+<string name="apply">应用</string>
+    
+<string name="toast_node_updated">已更新点 %1$d</string>
 
-    <string name="params_title">参数调整</string>
-    <string name="params_cycles">循环次数(空=无限)</string>
-    <string name="params_stop_after">多久后停止(ms,0=无)</string>
-    <string name="params_global_tap">全局默认点击时长(ms)</string>
-    <string name="params_speed_hint">速度说明：系统 dispatchGesture 必须串行等 onCompleted，无法并行。节奏≈按下时长+「手势完成后再等」。</string>
-    <string name="jitter_on">点击抖动：开（防侦测）</string>
-    <string name="jitter_off">点击抖动：关</string>
-    <string name="toast_params_applied">参数已应用（按下 %1$dms）</string>
+    
+<string name="params_title">参数调整</string>
+    
+<string name="params_cycles">循环次数(空=无限)</string>
+    
+<string name="params_stop_after">多久后停止(ms,0=无)</string>
+    
+<string name="params_global_tap">全局默认点击时长(ms)</string>
+    
+<string name="params_speed_hint">速度说明：系统 dispatchGesture 必须串行等 onCompleted，无法并行。节奏≈按下时长+「手势完成后再等」。</string>
+    
+<string name="jitter_on">点击抖动：开（防侦测）</string>
+    
+<string name="jitter_off">点击抖动：关</string>
+    
+<string name="toast_params_applied">参数已应用（按下 %1$dms）</string>
 
-    <string name="save_scheme_title">保存方案</string>
-    <string name="scheme_name_hint">方案名称</string>
-    <string name="toast_saved">已保存「%1$s」</string>
-    <string name="toast_save_fail">保存失败（需有触控点且名称非空）</string>
-    <string name="toast_save_not_written">无法写入存储空间，方案未保存</string>
-    <string name="toast_invalid_number">数字格式不正确，尚未套用</string>
-    <string name="toast_overlay_start_fail">无法启动悬浮控制</string>
-    <string name="resume_session">继续上次的触控点</string>
-    <string name="resume_session_sub">%1$s · %2$d 个点</string>
-    <string name="new_session">开新的一轮</string>
-    <string name="toast_no_schemes">尚无已存方案</string>
-    <string name="use_scheme_title">使用方案</string>
-    <string name="scheme_item">%1$s  ·  %2$s · %3$d 点</string>
-    <string name="toast_loaded">已载入「%1$s」</string>
-    <string name="empty_schemes_hint">还没有方案，先在控制栏「保存」吧</string>
+    
+<string name="save_scheme_title">保存方案</string>
+    
+<string name="scheme_name_hint">方案名称</string>
+    
+<string name="toast_saved">已保存「%1$s」</string>
+    
+<string name="toast_save_fail">保存失败（需有触控点且名称非空）</string>
+    
+<string name="toast_save_not_written">无法写入存储空间，方案未保存</string>
+    
+<string name="toast_invalid_number">数字格式不正确，尚未套用</string>
+    
+<string name="toast_overlay_start_fail">无法启动悬浮控制</string>
+    
+<string name="resume_session">继续上次的触控点</string>
+    
+<string name="resume_session_sub">%1$s · %2$d 个点</string>
+    
+<string name="new_session">开新的一轮</string>
+    
+<string name="toast_no_schemes">尚无已存方案。可回主画面，从起手式存一份。</string>
+    
+<string name="use_scheme_title">使用方案</string>
+    
+<string name="scheme_item">%1$s  ·  %2$s · %3$d 点</string>
+    
+<string name="toast_loaded">已载入「%1$s」</string>
+    
+<string name="empty_schemes_hint">还没有方案。可在主画面用起手式存一份，或在控制栏按保存。</string>
 
-    <string name="notif_channel_status">执行状态</string>
-    <string name="notif_channel_status_desc">自动点击执行状态</string>
-    <string name="notif_channel_overlay">悬浮控制</string>
-    <string name="notif_channel_overlay_desc">悬浮窗保活通知</string>
-    <string name="notif_overlay_running">悬浮控制运行中</string>
-    <string name="notif_overlay_bar">AUTO-C 控制栏</string>
-    <string name="notif_running_title">AutoClick 执行中</string>
-    <string name="notif_executed">已执行 %1$d</string>
-    <string name="status_running">执行中</string>
-    <string name="status_stopped">已停止</string>
-    <string name="err_stop_recording">请先停止录制</string>
-    <string name="err_need_a11y">请先开启无障碍服务</string>
-    <string name="err_stop_running">请先停止执行</string>
-    <string name="err_no_points">还没有触控点／拖拽组</string>
-    <string name="status_recording">录制中</string>
-    <string name="status_record_done">录制结束</string>
-    <string name="err_a11y_disconnected">无障碍服务已断开</string>
-    <string name="status_cycle_order">循环 %1$d · 序 %2$d</string>
-    <string name="err_gesture_failed">手势失败（无障碍已断开或系统拒绝）</string>
+    
+<string name="notif_channel_status">执行状态</string>
+    
+<string name="notif_channel_status_desc">自动点击执行状态</string>
+    
+<string name="notif_channel_overlay">悬浮控制</string>
+    
+<string name="notif_channel_overlay_desc">悬浮窗保活通知</string>
+    
+<string name="notif_overlay_running">悬浮控制运行中</string>
+    
+<string name="notif_overlay_bar">AUTO-C 控制栏</string>
+    
+<string name="notif_running_title">AutoClick 执行中</string>
+    
+<string name="notif_executed">已执行 %1$d</string>
+    
+<string name="status_running">执行中</string>
+    
+<string name="status_stopped">已停止</string>
+    
+<string name="err_stop_recording">请先停止录制</string>
+    
+<string name="err_need_a11y">请先开启无障碍服务</string>
+    
+<string name="err_stop_running">请先停止执行</string>
+    
+<string name="err_no_points">还没有触控点／拖拽组</string>
+    
+<string name="status_recording">录制中</string>
+    
+<string name="status_record_done">录制结束</string>
+    
+<string name="err_a11y_disconnected">无障碍服务已断开</string>
+    
+<string name="status_cycle_order">循环 %1$d · 序 %2$d</string>
+    
+<string name="err_gesture_failed">手势失败（无障碍已断开或系统拒绝）</string>
 
-    <!-- 3.0.8 landscape + root mode -->
+    
     <string name="section_click_method">点击方式</string>
-    <string name="click_method_a11y">无障碍（默认）</string>
-    <string name="click_method_a11y_sub">以系统手势播放点击与滑动</string>
-    <string name="click_method_root">Root</string>
-    <string name="click_method_root_sub">以 Root 注入点击／滑动（仍须悬浮窗）</string>
-    <string name="root_status_not_detected">未检测到</string>
-    <string name="root_status_need_grant">需要授权</string>
-    <string name="root_status_authorized">已授权</string>
-    <string name="root_status_denied">被拒绝</string>
-    <string name="root_grant_action">去授权</string>
-    <string name="root_record_hint">录制序列仍需开启无障碍（依赖系统点击事件）。Root 只负责播放点击与滑动。</string>
-    <string name="start_need_overlay">请先开启悬浮窗</string>
-    <string name="start_need_root">请先完成 Root 授权，或改回无障碍</string>
-    <string name="start_ready_root_sub">Root 已授权，选择单点／多点／录制（录制另需无障碍）</string>
-    <string name="session_record_sub_root">录制仍需无障碍（游戏自绘通常录不到，可手动加点）</string>
-    <string name="a11y_on_root_mode">已开启（录制需要；播放可用 Root）</string>
-    <string name="a11y_off_root_mode">播放可用 Root；录制请开启无障碍</string>
-    <string name="toast_points_offscreen">有 %1$d 个触控点在画面外。边缘有标记，不会自动搬家。</string>
-    <string name="err_need_root">尚未取得 Root 授权，无法以 Root 模式点击</string>
-    <string name="err_root_missing">未检测到 Root（su）</string>
-    <string name="err_root_denied">Root 授权被拒绝</string>
-    <string name="err_root_inject">Root 点击失败</string>
-    <string name="err_root_disconnected">Root 连接已中断</string>
-    <string name="params_swipe_duration">滑动时长(ms)</string>
-    <string name="action_delete_node">删除此点</string>
-    <string name="toast_scheme_deleted">已删除“%1$s”</string>
+    
+<string name="click_method_a11y">无障碍（默认）</string>
+    
+<string name="click_method_a11y_sub">以系统手势播放点击与滑动</string>
+    
+<string name="click_method_root">Root</string>
+    
+<string name="click_method_root_sub">以 Root 注入点击／滑动（仍须悬浮窗）</string>
+    
+<string name="root_status_not_detected">未检测到</string>
+    
+<string name="root_status_need_grant">需要授权</string>
+    
+<string name="root_status_authorized">已授权</string>
+    
+<string name="root_status_denied">被拒绝</string>
+    
+<string name="root_grant_action">去授权</string>
+    
+<string name="root_record_hint">录制序列仍需开启无障碍（依赖系统点击事件）。Root 只负责播放点击与滑动。</string>
+    
+<string name="start_need_overlay">请先开启悬浮窗</string>
+    
+<string name="start_need_root">请先完成 Root 授权，或改回无障碍</string>
+    
+<string name="start_ready_root_sub">Root 已授权，选择单点／多点／录制（录制另需无障碍）</string>
+    
+<string name="session_record_sub_root">录制仍需无障碍（游戏自绘通常录不到，可手动加点）</string>
+    
+<string name="a11y_on_root_mode">已开启（录制需要；播放可用 Root）</string>
+    
+<string name="a11y_off_root_mode">播放可用 Root；录制请开启无障碍</string>
+    
+<string name="toast_points_offscreen">有 %1$d 个触控点在画面外。边缘有标记，不会自动搬家。</string>
+    
+<string name="err_need_root">尚未取得 Root 授权，无法以 Root 模式点击</string>
+    
+<string name="err_root_missing">未检测到 Root（su）</string>
+    
+<string name="err_root_denied">Root 授权被拒绝</string>
+    
+<string name="err_root_inject">Root 点击失败</string>
+    
+<string name="err_root_disconnected">Root 连接已中断</string>
+    
+<string name="params_swipe_duration">滑动时长(ms)</string>
+    
+<string name="action_delete_node">删除此点</string>
+    
+<string name="toast_scheme_deleted">已删除“%1$s”</string>
 
-    <string name="orientation_portrait">竖屏</string>
-    <string name="orientation_landscape">横屏</string>
-    <string name="orientation_now">目前%1$s</string>
-    <string name="first_run_title">旋转之后，东西不该消失</string>
-    <string name="first_run_body">控制栏会留在画面里的同一相对位置。触控点不会自动搬家，因为游戏画面会自己重排。若有点跑出画面，边缘会出现标记，这个页面也能找回。</string>
-    <string name="first_run_dismiss">知道了</string>
-    <string name="section_radar">触控点</string>
-    <string name="radar_empty_title">还没有触控点</string>
-    <string name="radar_empty_body">开始单点、多点或录制之后，点会列在这里。从竖屏转到横屏时，跑出短边的点也能从这里移回来。</string>
-    <string name="radar_all_inside">%1$d 个点都在当前画面里</string>
-    <string name="radar_off_title">有 %1$d 个点在画面外</string>
-    <string name="radar_off_body">坐标仍是旋转前的屏幕像素，所以不会点到游戏重排后的错位置。要找回来再按下面的动作。</string>
-    <string name="radar_point_line">点 %1$d · %2$s</string>
-    <string name="radar_point_xy">x %1$d · y %2$d</string>
-    <string name="radar_point_off">在画面%1$s，超出 %2$d px</string>
-    <string name="edge_left">左侧</string>
-    <string name="edge_right">右侧</string>
-    <string name="edge_top">上方</string>
-    <string name="edge_bottom">下方</string>
-    <string name="action_pull_one">移到边缘</string>
-    <string name="action_pull_all">全部移到画面边缘</string>
-    <string name="action_reflow">按比例排进当前画面</string>
-    <string name="reflow_hint">用旋转前的宽高做比例。游戏若已经自己排过版，排完请再拖一次对准。</string>
-    <string name="reflow_unavailable">已经手动拖过部分点，或看不出旋转前的画面大小，所以不做整组缩放，避免把对好的点再挪走。</string>
-    <string name="toast_pulled">已把 %1$d 个点移进画面</string>
-    <string name="toast_reflowed">已按比例排进当前画面</string>
-    <string name="toast_reflow_skip">无法按比例重排</string>
-    <string name="kind_click">点击</string>
-    <string name="kind_drag_start">拖拽起点</string>
-    <string name="kind_drag_end">拖拽终点</string>
-    <string name="section_rhythms">节奏</string>
-    <string name="rhythm_hint">套用后写入全局按下与滑动时长。若已有触控点，也会改每点的间隔与按下时长，不会改坐标，也不会改「多久后停止」。</string>
-    <string name="rhythm_burst">游戏连点</string>
-    <string name="rhythm_burst_sub">按下 16ms、间隔 30ms、一直循环。实际速度仍受系统手势必须串行的限制。</string>
-    <string name="rhythm_signin">签到慢点</string>
-    <string name="rhythm_signin_sub">按下 80ms、间隔 450ms、只跑一轮。适合要等画面反应的按钮。</string>
-    <string name="rhythm_page">滑动翻页</string>
-    <string name="rhythm_page_sub">滑动 380ms、间隔 700ms。拖拽组会用这个滑动时长。</string>
-    <string name="rhythm_human">防检测</string>
-    <string name="rhythm_human_sub">按下 36ms、间隔 120ms，并打开小幅抖动。</string>
-    <string name="toast_preset">已套用“%1$s”</string>
-    <string name="section_schemes_home">方案</string>
-    <string name="scheme_empty_title">还没有方案</string>
-    <string name="scheme_empty_body">在控制栏按「保存」之后，方案会出现在这里。载入不会改坐标；旋转后若对不准，用上面的触控点收回来再拖。</string>
-    <string name="scheme_loaded_idle">已载入“%1$s”。开控制栏就会看到这些点。</string>
-    <string name="scheme_meta">%1$s · %2$d 点</string>
-    <string name="scheme_load">载入</string>
-    <string name="section_guide">旋转与操作</string>
-    <string name="guide_rotate_title">竖屏转横屏</string>
-    <string name="guide_rotate_body">控制栏用相对位置留在新画面里，不会沿着旧的竖屏坐标掉到下面。触控点保持原像素，边缘会标出跑出去的点。</string>
-    <string name="guide_find_title">找不到点的时候</string>
-    <string name="guide_find_body">看屏幕边缘的「画面外」标记，或回这个页面的触控点列表。移到边缘会改坐标；按比例重排会整组缩放。</string>
-    <string name="guide_record_title">录制</string>
-    <string name="guide_record_body">录制靠无障碍的点击事件。游戏自己画的按钮通常录不到，请用控制栏手动加点。</string>
-    <string name="guide_root_title">Root 与无障碍</string>
-    <string name="guide_root_body">Root 只负责播放。录制仍然要开无障碍。没有 su 时不会悄悄改回无障碍。</string>
-    <string name="guide_bar_title">控制栏本体</string>
-    <string name="guide_bar_body">从中心拖动，收起时也可以。按钮太多时，控制栏会缩在画面内并可滑动，不会把「关闭」留在屏幕外面。</string>
-    <string name="action_recenter_bar">控制栏放回左上</string>
-    <string name="recenter_sub">若旋转后仍看不到控制栏，把它放到当前画面的左上方。</string>
-    <string name="recenter_need_bar">请先开始控制栏</string>
-    <string name="dock_offscreen">%1$s %2$d 个点在画面外</string>
-    <string name="continue_session_title">继续当前的点</string>
-    <string name="continue_session_sub">%1$s · %2$d 个点。开控制栏后，标记出现在这些坐标。</string>
-    <string name="start_fresh">开新的一轮</string>
-    <string name="screen_reading">正在读取画面大小…</string>
+    
+<string name="orientation_portrait">竖屏</string>
+    
+<string name="orientation_landscape">横屏</string>
+    
+<string name="orientation_now">目前%1$s</string>
+    
+<string name="first_run_title">旋转之后，东西不该消失</string>
+    
+<string name="first_run_body">控制栏会留在画面里的同一相对位置。触控点不会自动搬家，因为游戏画面会自己重排。若有点跑出画面，边缘会出现标记，这个页面也能找回。</string>
+    
+<string name="first_run_dismiss">知道了</string>
+    
+<string name="section_radar">触控点</string>
+    
+<string name="radar_empty_title">还没有触控点</string>
+    
+<string name="radar_empty_body">开始单点、多点或录制之后，点会列在这里。从竖屏转到横屏时，跑出短边的点也能从这里移回来。</string>
+    
+<string name="radar_all_inside">%1$d 个点都在当前画面里</string>
+    
+<string name="radar_off_title">有 %1$d 个点在画面外</string>
+    
+<string name="radar_off_body">坐标仍是旋转前的屏幕像素，所以不会点到游戏重排后的错位置。要找回来再按下面的动作。</string>
+    
+<string name="radar_point_line">点 %1$d · %2$s</string>
+    
+<string name="radar_point_xy">x %1$d · y %2$d</string>
+    
+<string name="radar_point_off">在画面%1$s，超出 %2$d px</string>
+    
+<string name="edge_left">左侧</string>
+    
+<string name="edge_right">右侧</string>
+    
+<string name="edge_top">上方</string>
+    
+<string name="edge_bottom">下方</string>
+    
+<string name="action_pull_one">移到边缘</string>
+    
+<string name="action_pull_all">全部移到画面边缘</string>
+    
+<string name="action_reflow">按比例排进当前画面</string>
+    
+<string name="reflow_hint">用旋转前的宽高做比例。游戏若已经自己排过版，排完请再拖一次对准。</string>
+    
+<string name="reflow_unavailable">已经手动拖过部分点，或看不出旋转前的画面大小，所以不做整组缩放，避免把对好的点再挪走。</string>
+    
+<string name="toast_pulled">已把 %1$d 个点移进画面</string>
+    
+<string name="toast_reflowed">已按比例排进当前画面</string>
+    
+<string name="toast_reflow_skip">无法按比例重排</string>
+    
+<string name="kind_click">点击</string>
+    
+<string name="kind_drag_start">拖拽起点</string>
+    
+<string name="kind_drag_end">拖拽终点</string>
+    
+<string name="section_rhythms">节奏</string>
+    
+<string name="rhythm_hint">套用后写入全局按下与滑动时长。若已有触控点，也会改每点的间隔与按下时长，不会改坐标，也不会改「多久后停止」。</string>
+    
+<string name="rhythm_burst">游戏连点</string>
+    
+<string name="rhythm_burst_sub">按下 16ms、间隔 30ms、一直循环。实际速度仍受系统手势必须串行的限制。</string>
+    
+<string name="rhythm_signin">签到慢点</string>
+    
+<string name="rhythm_signin_sub">按下 80ms、间隔 450ms、只跑一轮。适合要等画面反应的按钮。</string>
+    
+<string name="rhythm_page">滑动翻页</string>
+    
+<string name="rhythm_page_sub">滑动 380ms、间隔 700ms。拖拽组会用这个滑动时长。</string>
+    
+<string name="rhythm_human">防检测</string>
+    
+<string name="rhythm_human_sub">按下 36ms、间隔 120ms，并打开小幅抖动。</string>
+    
+<string name="toast_preset">已套用“%1$s”</string>
+    
+<string name="section_schemes_home">方案</string>
+    
+<string name="scheme_empty_title">还没有方案</string>
+    
+<string name="scheme_empty_body">在控制栏按「保存」之后，方案会出现在这里。载入不会改坐标；旋转后若对不准，用上面的触控点收回来再拖。</string>
+    
+<string name="scheme_loaded_idle">已载入“%1$s”。开控制栏就会看到这些点。</string>
+    
+<string name="scheme_meta">%1$s · %2$d 点</string>
+    
+<string name="scheme_load">载入</string>
+    
+<string name="section_guide">旋转与操作</string>
+    
+<string name="guide_rotate_title">竖屏转横屏</string>
+    
+<string name="guide_rotate_body">控制栏用相对位置留在新画面里，不会沿着旧的竖屏坐标掉到下面。触控点保持原像素，边缘会标出跑出去的点。</string>
+    
+<string name="guide_find_title">找不到点的时候</string>
+    
+<string name="guide_find_body">看屏幕边缘的「画面外」标记，或回这个页面的触控点列表。移到边缘会改坐标；按比例重排会整组缩放。</string>
+    
+<string name="guide_record_title">录制</string>
+    
+<string name="guide_record_body">录制靠无障碍的点击事件。游戏自己画的按钮通常录不到，请用控制栏手动加点。</string>
+    
+<string name="guide_root_title">Root 与无障碍</string>
+    
+<string name="guide_root_body">Root 只负责播放。录制仍然要开无障碍。没有 su 时不会悄悄改回无障碍。</string>
+    
+<string name="guide_bar_title">控制栏本体</string>
+    
+<string name="guide_bar_body">从中心拖动，收起时也可以。按钮太多时，控制栏会缩在画面内并可滑动，不会把「关闭」留在屏幕外面。</string>
+    
+<string name="action_recenter_bar">控制栏放回左上</string>
+    
+<string name="recenter_sub">若旋转后仍看不到控制栏，把它放到当前画面的左上方。</string>
+    
+<string name="recenter_need_bar">请先开始控制栏</string>
+    
+<string name="dock_offscreen">%1$s %2$d 个点在画面外</string>
+    
+<string name="continue_session_title">继续当前的点</string>
+    
+<string name="continue_session_sub">%1$s · %2$d 个点。开控制栏后，标记出现在这些坐标。</string>
+    
+<string name="start_fresh">开新的一轮</string>
+    
+<string name="screen_reading">正在读取画面大小…</string>
+    <string name="xp_dismiss">知道了</string>
+    
+<string name="xp_open">查看</string>
+    
+<string name="xp_section_prep">开始前</string>
+    
+<string name="xp_prep_ready">可以开始了</string>
+    
+<string name="xp_prep_intro">缺的那一项，右边会写「去开启」。三项都好了，再把圆点拖到真正的按钮上。</string>
+    
+<string name="xp_prep_overlay">1. 悬浮窗</string>
+    
+<string name="xp_prep_overlay_ok">已能显示控制栏和圆点</string>
+    
+<string name="xp_prep_overlay_need">还没开。没有它就看不到点，也不能播放。</string>
+    
+<string name="xp_prep_method">2. 点击方式</string>
+    
+<string name="xp_prep_a11y_ok">无障碍已开，会用系统手势点下去</string>
+    
+<string name="xp_prep_a11y_need">目前用无障碍，但服务还没开</string>
+    
+<string name="xp_prep_root_ok">Root 已授权。录制还是要另外开无障碍</string>
+    
+<string name="xp_prep_root_need">Root 还没授权。不会自动改回无障碍</string>
+    
+<string name="xp_prep_place">3. 把圆点拖到按钮上</string>
+    
+<string name="xp_prep_place_ok">你已经有方案或播放过。换画面之后再对一次位置。</string>
+    
+<string name="xp_prep_place_need">位置不会猜。先用下面的起手式，或开始后拖圆点。</string>
+    
+<string name="xp_prep_go">去开启</string>
+    
+<string name="xp_section_recipes">起手式</string>
+    
+<string name="xp_recipes_intro">套用后是一组真的点，而且时间上限故意设短。请再把圆点拖到游戏的按钮上，然后按播放。</string>
+    
+<string name="xp_recipe_center">中间连点</string>
+    
+<string name="xp_recipe_center_sub">一个点放在画面正中。适合领取、确定、跳过。</string>
+    
+<string name="xp_recipe_sides">左右轮流</string>
+    
+<string name="xp_recipe_sides_sub">左右各一点，轮流点。适合两个技能，或攻击和闪避。</string>
+    
+<string name="xp_recipe_scroll">上滑翻页</string>
+    
+<string name="xp_recipe_scroll_sub">手指由下往上滑。多数列表会因此露出下面的内容。</string>
+    
+<string name="xp_recipe_triple">同一处点三下</string>
+    
+<string name="xp_recipe_triple_sub">同一个位置点三下，每下之间稍等。适合要连点才会动的按钮。</string>
+    
+<string name="xp_recipe_missing">这个起手式不存在。</string>
+    
+<string name="xp_recipe_no_screen">读不到目前的屏幕大小，没办法计算点的位置。回到主画面再进一次。</string>
+    
+<string name="xp_recipe_what">套用后会变成</string>
+    
+<string name="xp_recipe_apply">套用并开始</string>
+    
+<string name="xp_recipe_save">只存进方案库</string>
+    
+<string name="xp_block_playing">正在播放。先在控制栏按停止，再套用或载入。</string>
+    
+<string name="xp_block_recording">正在录制。先停录，再套用或载入。</string>
+    
+<string name="xp_saved_need_overlay">已存成「%1$s」。还差悬浮窗，开好后到方案库载入。</string>
+    
+<string name="xp_saved_need_a11y">已存成「%1$s」。还差无障碍，开好后到方案库载入。</string>
+    
+<string name="xp_saved_need_root">已存成「%1$s」。Root 还没授权，不会改走无障碍。授权后再到方案库载入。</string>
+    
+<string name="xp_applied_live">已换成「%1$s」。圆点在画面上，拖到按钮再按播放。</string>
+    
+<string name="xp_applied_started">已打开「%1$s」。回到游戏把圆点拖到按钮，再按控制栏的播放。</string>
+    
+<string name="xp_saved_only">已放进方案库「%1$s」。现在画面上的点没有改。</string>
+    
+<string name="xp_could_not_save">没办法存下这份方案。</string>
+    
+<string name="xp_section_library">方案库</string>
+    
+<string name="xp_library_intro">存在这支手机。换机用导出，把文字贴到另一支的导入。同名不会被盖掉。</string>
+    
+<string name="xp_library_empty_title">还没有方案</string>
+    
+<string name="xp_library_empty_body">在控制栏按保存，或从起手式存一份。方案只记点的位置和节奏，不记游戏画面。</string>
+    
+<string name="xp_library_export">导出全部</string>
+    
+<string name="xp_library_import">导入</string>
+    
+<string name="xp_library_export_empty">还没有可以导出的方案</string>
+    
+<string name="xp_library_count">%1$d 份</string>
+    
+<string name="xp_scheme_unused">还没用过</string>
+    
+<string name="xp_scheme_meta">%1$s · %2$d 个点</string>
+    
+<string name="xp_scheme_in_use">使用中</string>
+    
+<string name="xp_scheme_missing">找不到「%1$s」。可能刚被删除。</string>
+    
+<string name="xp_scheme_rename">名称</string>
+    
+<string name="xp_scheme_rename_save">保存名称</string>
+    
+<string name="xp_scheme_name_empty">请先写名称</string>
+    
+<string name="xp_scheme_name_long">名称最多 40 个字</string>
+    
+<string name="xp_scheme_name_dup">已经有同名方案</string>
+    
+<string name="xp_scheme_renamed">已改名为「%1$s」</string>
+    
+<string name="xp_scheme_note">备注</string>
+    
+<string name="xp_scheme_note_hint">例如：每日领取，只在竖向</string>
+    
+<string name="xp_scheme_note_save">保存备注</string>
+    
+<string name="xp_scheme_note_long">备注最多 80 个字</string>
+    
+<string name="xp_scheme_note_saved">已更新备注</string>
+    
+<string name="xp_scheme_duplicate">复制一份</string>
+    
+<string name="xp_scheme_duplicated">已复制成「%1$s」</string>
+    
+<string name="xp_scheme_load">载入这份方案</string>
+    
+<string name="xp_scheme_delete">删除这份方案</string>
+    
+<string name="xp_scheme_delete_confirm">确定删除「%1$s」？只从方案库拿掉。画面上如果正在用，那些点还在。</string>
+    
+<string name="xp_scheme_delete_yes">确定删除</string>
+    
+<string name="xp_scheme_deleted">已删除「%1$s」</string>
+    
+<string name="xp_loaded_wait_overlay">已载入「%1$s」。还差悬浮窗，开好后按开始就会用这份。</string>
+    
+<string name="xp_loaded_wait_a11y">已载入「%1$s」。还差无障碍，开好后按开始就会用这份。</string>
+    
+<string name="xp_loaded_wait_root">已载入「%1$s」。Root 还没授权，不会改走无障碍。授权后按开始。</string>
+    
+<string name="xp_loaded_live">已载入「%1$s」。圆点在画面上，拖到按钮再按播放。</string>
+    
+<string name="xp_loaded_started">已打开「%1$s」。回到游戏把圆点拖到按钮，再按播放。</string>
+    
+<string name="xp_scheme_offscreen">有 %1$d 个点不在当前画面里。旋转或换手机不会自动搬家，载入后请再拖。</string>
+    
+<string name="xp_scheme_onscreen">以当前这个画面来看，点都在范围内。换游戏或转方向之后仍要再对一次。</string>
+    
+<string name="xp_scheme_screen_unknown">读不到屏幕大小，没办法核对点在不在画面里。</string>
+    
+<string name="xp_scheme_steps">点在哪</string>
+    
+<string name="xp_scheme_no_steps">这份方案还没有点。录制方案可以是空的，开始后再加。</string>
+    
+<string name="xp_scheme_more">还有 %1$d 个点没有列出来</string>
+    
+<string name="xp_node_line">点 %1$d · %2$s · %3$s · %4$s</string>
+    
+<string name="xp_node_line_unknown">点 %1$d · %2$s</string>
+    
+<string name="xp_place_h_low">偏左</string>
+    
+<string name="xp_place_h_mid">水平居中</string>
+    
+<string name="xp_place_h_high">偏右</string>
+    
+<string name="xp_place_h_off_low">在左缘外</string>
+    
+<string name="xp_place_h_off_high">在右缘外</string>
+    
+<string name="xp_place_v_low">偏上</string>
+    
+<string name="xp_place_v_mid">垂直居中</string>
+    
+<string name="xp_place_v_high">偏下</string>
+    
+<string name="xp_place_v_off_low">在上缘外</string>
+    
+<string name="xp_place_v_off_high">在下缘外</string>
+    
+<string name="xp_act_tap">点 %1$d 下，然后等 %2$d ms</string>
+    
+<string name="xp_act_drag_start">滑动起点，然后等 %1$d ms</string>
+    
+<string name="xp_act_drag_end">滑动终点</string>
+    
+<string name="xp_section_cap">播放上限</string>
+    
+<string name="xp_cap_intro">时间到就停，不会改循环次数。播放中若改这里，下一次检查时间就会用新的上限。</string>
+    
+<string name="xp_cap_30">30 秒</string>
+    
+<string name="xp_cap_120">2 分钟</string>
+    
+<string name="xp_cap_600">10 分钟</string>
+    
+<string name="xp_cap_none">不限</string>
+    
+<string name="xp_cap_custom">自定义：%1$s</string>
+    
+<string name="xp_cap_custom_sub">这是在控制栏参数里设的。点上面的选项可改回常用值。</string>
+    
+<string name="xp_cap_set">播放上限已改成 %1$s</string>
+    
+<string name="xp_span_unlimited">不限</string>
+    
+<string name="xp_span_seconds">%1$d 秒</string>
+    
+<string name="xp_span_minutes">%1$d 分钟</string>
+    
+<string name="xp_span_min_sec">%1$d 分 %2$d 秒</string>
+    
+<string name="xp_span_ms">%1$d ms</string>
+    
+<string name="xp_cycles_inf">无限循环</string>
+    
+<string name="xp_cycles_n">循环 %1$d 次</string>
+    
+<string name="xp_tap_ms">按下 %1$d ms</string>
+    
+<string name="xp_swipe_ms">滑动 %1$d ms</string>
+    
+<string name="xp_jitter_on">有点击抖动</string>
+    
+<string name="xp_jitter_off">不抖动</string>
+    
+<string name="xp_summary">%1$s · 上限 %2$s · %3$s · %4$s</string>
+    
+<string name="xp_section_log">上次播放</string>
+    
+<string name="xp_log_empty_title">还没有播放记录</string>
+    
+<string name="xp_log_empty_body">按过播放之后，这里会留下点了几下、进行到第几轮，以及为什么停。没点成功也会留。</string>
+    
+<string name="xp_log_clear">清除记录</string>
+    
+<string name="xp_log_clear_empty">目前没有记录可清</string>
+    
+<string name="xp_log_confirm">确定清除播放记录？方案不会被删。</string>
+    
+<string name="xp_log_yes">确定清除</string>
+    
+<string name="xp_log_cleared">已清除播放记录</string>
+    
+<string name="xp_log_actions">点了 %1$d 下</string>
+    
+<string name="xp_log_user">你按了停止 · 第 %1$d 轮</string>
+    
+<string name="xp_log_cycles">循环跑完 · %1$d 轮</string>
+    
+<string name="xp_log_time">到了时间上限 · 第 %1$d 轮</string>
+    
+<string name="xp_log_error">没跑完：%1$s</string>
+    
+<string name="xp_log_error_plain">没跑完</string>
+    
+<string name="xp_log_cleared_run">点被清掉，所以停了</string>
+    
+<string name="xp_log_unnamed">未命名的点</string>
+    
+<string name="xp_log_line">%1$s · %2$s · %3$s</string>
+    
+<string name="xp_just_now">刚刚</string>
+    
+<string name="xp_minutes_ago">%1$d 分钟前</string>
+    
+<string name="xp_today">今天 %1$s</string>
+    
+<string name="xp_yesterday">昨天 %1$s</string>
+    
+<string name="xp_older">%1$d/%2$d %3$s</string>
+    
+<string name="xp_backend_a11y">无障碍</string>
+    
+<string name="xp_backend_root">Root</string>
+    
+<string name="xp_section_troubles">常见状况</string>
+    
+<string name="xp_troubles_intro">点开看这个程序实际会怎么做。不会改你的方案。</string>
+    
+<string name="xp_tr_effect">点了没反应</string>
+    
+<string name="xp_tr_effect_body">先看权限是不是真的开着。无障碍若被系统关掉，播放会停并留下原因。手指按在画面上时，那一下可能被略过，后面的循环会继续。选了 Root 却没授权时，不会偷偷改用无障碍。</string>
+    
+<string name="xp_tr_record">游戏录不到</string>
+    
+<string name="xp_tr_record_body">录制只收系统发出的点击事件。游戏自己画的画面通常没有，所以会录成空的。请改用起手式或控制栏的加点，再把圆点拖过去。Root 也不会让录制看到游戏内部。</string>
+    
+<string name="xp_tr_rotate">转横之后点不在按钮上</string>
+    
+<string name="xp_tr_rotate_body">点记的是屏幕像素，旋转时不会跟着搬。游戏也会重排画面。请在横向把点再拖一次，需要的话另存一份方案。跑到画面外的点仍照原坐标点，方案页会先告诉你有几个在外面。</string>
+    
+<string name="xp_tr_runaway">怕它一直点下去</string>
+    
+<string name="xp_tr_runaway_body">循环次数留空就是无限。播放上限可以先设 30 秒或 2 分钟。要停就按控制栏的停止；关掉控制栏也会停。起手式默认带短的上限，你以前存的方案则沿用当时的参数。</string>
+    
+<string name="xp_tr_finger">手指按着的时候</string>
+    
+<string name="xp_tr_finger_body">无障碍不能跟你的手指同时当成两根手指，系统会取消正在送出的手势。程序会在很短的时间内重试，还是点不上就略过那一下，整段播放不会因此停止。Root 若写得进真实触控装置，可以当作另一根手指。</string>
+    
+<string name="xp_tr_root">Root 失败时</string>
+    
+<string name="xp_tr_root_body">没有 su、授权被拒绝，或连接中断，播放会直接停并写出原因。悬浮窗仍然要开。录制序列即使选了 Root，还是要开无障碍。</string>
+    
+<string name="xp_import_title">导入方案</string>
+    
+<string name="xp_import_intro">贴上另一支手机导出的文字。同名会自动变成「名称 2」，不会覆盖现有方案。</string>
+    
+<string name="xp_import_hint">贴在这里</string>
+    
+<string name="xp_import_check">检查</string>
+    
+<string name="xp_import_checking">正在检查这段文字…</string>
+    
+<string name="xp_import_empty">请先贴上内容</string>
+    
+<string name="xp_import_bad">这段不是 AutoClick 的方案。请用本程序的「导出全部」，不要贴别的备份。</string>
+    
+<string name="xp_import_none">里面没有能用的方案。</string>
+    
+<string name="xp_import_huge">内容太长或份数太多。请只贴方案导出。</string>
+    
+<string name="xp_import_preview">可以导入 %1$d 份</string>
+    
+<string name="xp_import_renamed_h">有 %1$d 份同名，会改名后存入</string>
+    
+<string name="xp_import_skipped">另外略过 %1$d 份（没有名称，或不是点击方案）</string>
+    
+<string name="xp_import_go">导入</string>
+    
+<string name="xp_import_done">已导入 %1$d 份</string>
+    
+<string name="xp_import_more">还有 %1$d 份改名没有列在上面</string>
+    
+<string name="xp_import_arrow">%1$s → %2$s</string>
+    
+<string name="xp_export_title">导出方案</string>
+    
+<string name="xp_export_intro">这段文字只有点的位置、节奏和备注，没有账号。复制后到另一支手机的「导入」贴上。</string>
+    
+<string name="xp_export_empty">还没有方案可导出。</string>
+    
+<string name="xp_export_copy">复制</string>
+    
+<string name="xp_export_share">分享</string>
+    
+<string name="xp_export_copied">已复制。另一支手机打开方案库的导入，贴上即可。</string>
+    
+<string name="xp_export_share_title">分享 AutoClick 方案</string>
+    
+<string name="xp_export_share_fail">没办法打开分享。请改用复制。</string>
+    
+<string name="xp_staged_sub">将打开「%1$s」。圆点已在，开始后再拖。</string>
+    
+<string name="xp_staged_unnamed">已载入一组点。开始后会直接打开控制栏，不再重问类型。</string>
+    
+<string name="xp_staged_drop">改为重新选择类型</string>
+    
+<string name="xp_staged_drop_sub">清掉这次载入的点。方案库里的不会删。</string>
+    
+<string name="xp_staged_dropped">已清掉这次载入的点</string>
+    
+<string name="xp_uncapped_title">这次没有上限</string>
+    
+<string name="xp_uncapped_sub">循环次数是无限，也没有时间上限。点一下先改成 30 秒，避免一直点下去。</string>
+    
+<string name="xp_recipe_burst">短促连点</string>
+    
+<string name="xp_recipe_burst_sub">同一个点快速点一小段就停。适合要连点、但不想一直耗下去的按钮。</string>
+    
+<string name="xp_recipe_careful">慢慢点一下</string>
+    
+<string name="xp_recipe_careful_sub">按比较久、间隔也比较长。适合会忽略太快点击的确认窗。</string>
+    
+<string name="xp_recipe_list">翻一页再等</string>
+    
+<string name="xp_recipe_list_sub">上滑一次，等列表停稳再滑下一次。适合会播动画的列表。</string>
+    
+<string name="xp_recipe_checkin">签到再确认</string>
+    
+<string name="xp_recipe_checkin_sub">偏下方点一下，等一下再点一次。适合每日签到后还要按确定。</string>
+    
+<string name="xp_search_hint">找名称或备注</string>
+    
+<string name="xp_sort_row">排序</string>
+    
+<string name="xp_sort_recent">最近用过</string>
+    
+<string name="xp_sort_name">名称</string>
+    
+<string name="xp_sort_to_name">改为名称</string>
+    
+<string name="xp_sort_to_recent">改为最近用过</string>
+    
+<string name="xp_search_none">没有符合「%1$s」的方案</string>
+    
+<string name="xp_search_none_sub">名称和备注都会找。清空后会回到完整清单。</string>
+    
+<string name="xp_search_clear">清空搜索</string>
+    
+<string name="xp_log_open_count">查看全部（%1$d）</string>
+    
+<string name="xp_log_page">播放记录</string>
+    
+<string name="xp_log_page_intro">点一笔可看为什么停。若方案还在，可以再载入。</string>
+    
+<string name="xp_log_detail">这一次</string>
+    
+<string name="xp_log_reason">为什么停</string>
+    
+<string name="xp_log_cycle_row">进行到第 %1$d 轮</string>
+    
+<string name="xp_log_duration">花了 %1$s</string>
+    
+<string name="xp_log_under_second">不到 1 秒</string>
+    
+<string name="xp_log_backend">点击方式</string>
+    
+<string name="xp_log_again">再跑一次</string>
+    
+<string name="xp_log_reload">再载入这份方案</string>
+    
+<string name="xp_log_no_scheme">方案库里已经没有「%1$s」。这笔记录还在。</string>
+    
+<string name="xp_log_no_label">这次没有存方案名称，没办法再载入。</string>
+    
+<string name="xp_log_missing">这笔记录已经不在了。</string>
+    
+<string name="xp_fix_title">还不能开始</string>
+    
+<string name="xp_fix_overlay">缺的是悬浮窗。没有它就看不到圆点，也不能播放。</string>
+    
+<string name="xp_fix_a11y">缺的是无障碍。目前的点击方式要用系统手势。</string>
+    
+<string name="xp_fix_root">缺的是 Root 授权。不会改走无障碍。</string>
+    
+<string name="xp_fix_go">去开启这项</string>
+    
+<string name="xp_fix_root_go">去授权 Root</string>
+    
+<string name="xp_prep_status">下面是目前状态。缺的那一项，用上面那一颗按钮去开。</string>
+    
+<string name="xp_search_count">找到 %1$d 份，清单共 %2$d 份</string>
+    
+<string name="xp_replace_new">画面上有 %1$d 个点还没保存。换成「%2$s」会清掉这些点。</string>
+    
+<string name="xp_replace_edit">「%1$s」有还没保存的修改（%2$d 个点）。换成「%3$s」会清掉这些修改。</string>
+    
+<string name="xp_replace_go">仍然换成</string>
+    
+<string name="xp_undo_title">已删除「%1$s」</string>
+    
+<string name="xp_undo_body">恢复会把这份方案放回方案库，点、节奏和备注都在。按返回就不会留下恢复。</string>
+    
+<string name="xp_undo">恢复</string>
+    
+<string name="xp_undo_done">已恢复「%1$s」</string>
+    
+<string name="xp_undo_renamed">原名称被占用，已恢复成「%1$s」</string>
 </resources>
 

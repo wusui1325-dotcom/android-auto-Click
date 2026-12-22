@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             SettingsTheme {
                 // language collected inside; recreate already applied new attachBaseContext
-                HomeScreen()
+                HomeExperience()
             }
         }
         updateBarIcons()
