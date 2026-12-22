@@ -22,8 +22,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,15 +47,40 @@ private val CardShape = RoundedCornerShape(16.dp)
 private val Ink = Color(0xFF1D1D1F)
 private val PressedInk = Color(0xFF2C2C2E)
 
+/** Screen-reader order for the settings column. Lower numbers are visited first. */
+object SettingsOrder {
+    const val PERMISSIONS = 0f
+    const val CLICK_METHOD = 1f
+    const val START = 2f
+    const val LANGUAGE = 3f
+    const val CONTROL_BAR = 4f
+    const val HELP = 5f
+    const val ABOUT = 6f
+}
+
+private val LocalSettingsOrder = compositionLocalOf { SettingsOrder.PERMISSIONS }
+
+/** Keeps a block's heading and rows together, ahead of later blocks such as help. */
+@Composable
+fun SettingsGroup(order: Float, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSettingsOrder provides order, content = content)
+}
+
 @Composable
 fun SectionLabel(text: String) {
+    val order = LocalSettingsOrder.current
     Text(
         text = text,
         color = AppColors.secondary(),
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.01).em,
-        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp)
+        modifier = Modifier
+            .padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp)
+            .semantics(mergeDescendants = true) {
+                heading()
+                traversalIndex = order
+            }
     )
 }
 
@@ -110,8 +140,10 @@ fun SettingsRow(
         else -> AppColors.secondary()
     }
     val arrowColor = if (prominent) Color.White.copy(alpha = 0.86f) else AppColors.arrow
+    val order = LocalSettingsOrder.current
     Column(
         modifier = Modifier
+            .semantics(mergeDescendants = true) { traversalIndex = order }
             .fillMaxWidth()
             .then(
                 if (onClick != null) Modifier.clickable(
@@ -184,12 +216,15 @@ fun SettingsRow(
 /** Quiet copy inside a card — not a tappable row. */
 @Composable
 fun SettingsNote(text: String) {
+    val order = LocalSettingsOrder.current
     Text(
         text = text,
         color = AppColors.secondary(),
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .semantics(mergeDescendants = true) { traversalIndex = order }
     )
 }
 

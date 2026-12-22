@@ -4,8 +4,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class OverlayChromeTest {
+
+    private fun stringRes(valuesDir: String, name: String): String {
+        val candidates = listOf(
+            File("src/main/res/$valuesDir/strings.xml"),
+            File("app/src/main/res/$valuesDir/strings.xml")
+        )
+        val file = candidates.first { it.exists() }
+        val match = Regex("""<string name="$name">([^<]*)</string>""").find(file.readText())
+        return match?.groupValues?.get(1) ?: error("missing $name in ${file.path}")
+    }
+
 
     @Test
     fun outerBudget_leavesGutterOnAPhone() {
@@ -64,10 +76,13 @@ class OverlayChromeTest {
         val recording = OverlayChrome.primaryControl(running = false, recording = true)
         assertEquals(OverlayChrome.PrimaryIcon.PLAY, idle.icon)
         assertEquals(OverlayChrome.PrimaryBadge.CIRCLE, idle.badge)
+        assertEquals(com.wusui.androidautoclick.R.string.action_start, idle.labelRes)
         assertEquals(OverlayChrome.PrimaryIcon.STOP, playing.icon)
         assertEquals(OverlayChrome.PrimaryBadge.SQUARE, playing.badge)
+        assertEquals(com.wusui.androidautoclick.R.string.action_stop, playing.labelRes)
         assertEquals(OverlayChrome.PrimaryIcon.RECORD, recording.icon)
         assertEquals(OverlayChrome.PrimaryBadge.RING, recording.badge)
+        assertEquals(com.wusui.androidautoclick.R.string.action_record_stop, recording.labelRes)
         assertTrue(idle.icon != playing.icon && playing.icon != recording.icon && idle.icon != recording.icon)
         assertTrue(idle.badge != playing.badge && playing.badge != recording.badge && idle.badge != recording.badge)
     }
@@ -87,6 +102,33 @@ class OverlayChromeTest {
         assertEquals(0, slots[0])
         assertEquals(1, slots[1])
         assertEquals(0, slots[2])
+    }
+
+    @Test
+    fun badgeOffsetLeavesTheStoredClickWhereItWas() {
+        val shift = OverlayChrome.badgeShift(1, 28)
+        val stored = OverlayChrome.storedClick(320f, 640f)
+        assertEquals(320f, stored.first)
+        assertEquals(640f, stored.second)
+        assertFalse(shift == 0 to 0)
+    }
+
+    @Test
+    fun primaryLabelsMatchVisibleCopyInEachLocale() {
+        assertEquals("開始", stringRes("values", "action_start"))
+        assertEquals("停止", stringRes("values", "action_stop"))
+        assertEquals("停錄", stringRes("values", "action_record_stop"))
+        assertEquals("關閉", stringRes("values", "action_close"))
+        assertEquals("开始", stringRes("values-zh-rCN", "action_start"))
+        assertEquals("停止", stringRes("values-zh-rCN", "action_stop"))
+        assertEquals("停录", stringRes("values-zh-rCN", "action_record_stop"))
+        assertEquals("关闭", stringRes("values-zh-rCN", "action_close"))
+        assertEquals("开始", stringRes("values-b+zh+Hans", "action_start"))
+        assertEquals("停录", stringRes("values-b+zh+Hans", "action_record_stop"))
+        assertEquals("Start", stringRes("values-en", "action_start"))
+        assertEquals("Stop", stringRes("values-en", "action_stop"))
+        assertEquals("Stop rec", stringRes("values-en", "action_record_stop"))
+        assertEquals("Close", stringRes("values-en", "action_close"))
     }
 
     @Test

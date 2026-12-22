@@ -1,5 +1,7 @@
 package com.wusui.androidautoclick.ui
 
+import com.wusui.androidautoclick.R
+
 /**
  * Sizing rules for the floating bar and panels.
  * Pixel budgets only — no rotation transforms and no stored coordinates.
@@ -64,17 +66,21 @@ object OverlayChrome {
     /** Badge silhouette so idle, running, and recording differ without color. */
     enum class PrimaryBadge { CIRCLE, SQUARE, RING }
 
-    data class PrimaryControl(val icon: PrimaryIcon, val badge: PrimaryBadge)
+    data class PrimaryControl(val icon: PrimaryIcon, val badge: PrimaryBadge, val labelRes: Int)
 
     /**
      * The pinned primary control. A run wins over recording so Stop stays the
      * control that ends playback. Otherwise recording replaces the play glyph.
+     * [labelRes] is the same string the button draws, so the spoken name matches the shape.
      */
     fun primaryControl(running: Boolean, recording: Boolean): PrimaryControl = when {
-        running -> PrimaryControl(PrimaryIcon.STOP, PrimaryBadge.SQUARE)
-        recording -> PrimaryControl(PrimaryIcon.RECORD, PrimaryBadge.RING)
-        else -> PrimaryControl(PrimaryIcon.PLAY, PrimaryBadge.CIRCLE)
+        running -> PrimaryControl(PrimaryIcon.STOP, PrimaryBadge.SQUARE, R.string.action_stop)
+        recording -> PrimaryControl(PrimaryIcon.RECORD, PrimaryBadge.RING, R.string.action_record_stop)
+        else -> PrimaryControl(PrimaryIcon.PLAY, PrimaryBadge.CIRCLE, R.string.action_start)
     }
+
+    /** Badge shift is visual. The stored click point is this value, unchanged. */
+    fun storedClick(x: Float, y: Float): Pair<Float, Float> = x to y
 
     /**
      * How many earlier points sit within [thresholdPx] of each point.

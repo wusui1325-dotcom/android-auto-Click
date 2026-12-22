@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -397,6 +398,24 @@ class OverlayService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /** Light outer ring plus dark inner ring, so a filled disc reads on white and on black. */
+    private fun twoToneDisc(fill: Int): LayerDrawable {
+        val light = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(2), Color.WHITE)
+        }
+        val dark = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fill)
+            setStroke(dp(2), Color.parseColor("#1D1D1F"))
+        }
+        return LayerDrawable(arrayOf(light, dark)).apply {
+            val inset = dp(2)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
     // ── i18n ───────────────────────────────────────────────────
     private fun s(id: Int): String = LocaleHelper.str(this, id)
     private fun s(id: Int, vararg args: Any): String = LocaleHelper.str(this, id, *args)
@@ -677,11 +696,7 @@ class OverlayService : Service() {
             OverlayChrome.PrimaryIcon.RECORD -> FlatIconView.Kind.RECORD_ON
             OverlayChrome.PrimaryIcon.PLAY -> FlatIconView.Kind.PLAY
         }
-        val playLabel = when (primaryControl.icon) {
-            OverlayChrome.PrimaryIcon.STOP -> s(R.string.action_stop)
-            OverlayChrome.PrimaryIcon.RECORD -> s(R.string.action_record_stop)
-            OverlayChrome.PrimaryIcon.PLAY -> s(R.string.action_start)
-        }
+        val playLabel = s(primaryControl.labelRes)
         val play = iconBtn(
             playKind,
             playLabel,
@@ -1179,16 +1194,12 @@ class OverlayService : Service() {
         }
 
         val discColor = if (deleteMode) Color.parseColor("#FFF1F0") else Color.parseColor("#F7F7F8")
-        val discStroke = if (deleteMode) Color.parseColor("#FF3B30") else Color.parseColor("#1D1D1F")
         val wrap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
             alpha = MARKER_ALPHA
+            contentDescription = label
             if (overlapSlot <= 0) {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(discColor)
-                    setStroke(dp(2), discStroke)
-                }
+                background = twoToneDisc(discColor)
                 addView(TextView(this@OverlayService).apply {
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
@@ -1208,11 +1219,8 @@ class OverlayService : Service() {
                 setBackgroundColor(Color.TRANSPARENT)
                 val dot = dp(10)
                 addView(View(this@OverlayService).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(discColor)
-                        setStroke(dp(2), discStroke)
-                    }
+                    background = twoToneDisc(discColor)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     layoutParams = FrameLayout.LayoutParams(dot, dot).apply {
                         leftMargin = (size - dot) / 2
                         topMargin = (size - dot) / 2
@@ -1231,18 +1239,16 @@ class OverlayService : Service() {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, OverlayChrome.markerLabelSp(label.length))
                     typeface = Typeface.DEFAULT_BOLD
                     includeFontPadding = false
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(discColor)
-                        setStroke(dp(2), discStroke)
-                    }
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    background = twoToneDisc(discColor)
                 })
             }
         }
 
         val half = size / 2f
+        val (clickX, clickY) = OverlayChrome.storedClick(node.x, node.y)
         val params = baseLp(size, size).apply {
-            val (px, py) = OverlayGeometry.paramsFromScreen(node.x, node.y, half, layoutOffset)
+            val (px, py) = OverlayGeometry.paramsFromScreen(clickX, clickY, half, layoutOffset)
             x = px
             y = py
             if (locked) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -1253,6 +1259,7 @@ class OverlayService : Service() {
             wrap.getChildAt(i).apply {
                 isClickable = false
                 isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
         }
         wrap.isClickable = true
@@ -1476,14 +1483,17 @@ class OverlayService : Service() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        col.addView(TextView(this).apply {
+        val labelView = TextView(this).apply {
             text = label
             setTextColor(Color.parseColor("#6E6E73"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setLineSpacing(dp(2).toFloat(), 1f)
-        })
+        }
+        col.addView(labelView)
         val et = EditText(this).apply {
+            id = View.generateViewId()
             setText(value)
+            contentDescription = label
             inputType = if (numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
             setTextColor(Color.parseColor("#1D1D1F"))
             setHintTextColor(Color.parseColor("#8E8E93"))
@@ -1499,6 +1509,7 @@ class OverlayService : Service() {
             }
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        labelView.labelFor = et.id
         col.addView(
             et,
             LinearLayout.LayoutParams(
@@ -1513,6 +1524,7 @@ class OverlayService : Service() {
         return EditText(this).apply {
             setText(value)
             this.hint = hint
+            contentDescription = hint
             inputType = InputType.TYPE_CLASS_TEXT
             setTextColor(Color.parseColor("#1D1D1F"))
             setHintTextColor(Color.parseColor("#8E8E93"))

@@ -65,7 +65,9 @@ import com.wusui.androidautoclick.service.OverlayService
 import com.wusui.androidautoclick.service.PermissionHelper
 import com.wusui.androidautoclick.ui.components.SectionLabel
 import com.wusui.androidautoclick.ui.components.SettingsCard
+import com.wusui.androidautoclick.ui.components.SettingsGroup
 import com.wusui.androidautoclick.ui.components.SettingsNote
+import com.wusui.androidautoclick.ui.components.SettingsOrder
 import com.wusui.androidautoclick.ui.components.SettingsRow
 
 class MainActivity : AppCompatActivity() {
@@ -200,6 +202,7 @@ private fun HomeScreen() {
                 lineHeight = 18.sp
             )
 
+            SettingsGroup(SettingsOrder.PERMISSIONS) {
             SectionLabel(stringResource(R.string.section_permissions))
             SettingsCard {
                 SettingsRow(
@@ -227,7 +230,9 @@ private fun HomeScreen() {
                     onClick = { if (!overlay) PermissionHelper.openOverlaySettings(context) }
                 )
             }
+            }
 
+            SettingsGroup(SettingsOrder.CLICK_METHOD) {
             SectionLabel(stringResource(R.string.section_click_method))
             SettingsCard {
                 val a11ySelected = clickBackend == ClickBackend.ACCESSIBILITY
@@ -263,7 +268,9 @@ private fun HomeScreen() {
                 )
                 SettingsNote(stringResource(R.string.root_record_hint))
             }
+            }
 
+            SettingsGroup(SettingsOrder.START) {
             SectionLabel(stringResource(R.string.section_start))
             val startProminent = ready || overlayRunning
             SettingsCard(prominent = startProminent) {
@@ -344,8 +351,10 @@ private fun HomeScreen() {
                     }
                 }
             }
+            }
 
 
+            SettingsGroup(SettingsOrder.LANGUAGE) {
             SectionLabel(stringResource(R.string.section_language))
             SettingsCard {
                 val langs = AppLang.entries
@@ -368,7 +377,9 @@ private fun HomeScreen() {
                     )
                 }
             }
+            }
 
+            SettingsGroup(SettingsOrder.CONTROL_BAR) {
             SectionLabel(stringResource(R.string.section_control_bar))
             SettingsCard {
                 SettingsRow(
@@ -394,7 +405,9 @@ private fun HomeScreen() {
                     onClick = { AppStore.setBarSize((barSize + 1) % 3) }
                 )
             }
+            }
 
+            SettingsGroup(SettingsOrder.HELP) {
             SectionLabel(stringResource(R.string.section_help))
             SettingsCard {
                 SettingsRow(
@@ -403,7 +416,9 @@ private fun HomeScreen() {
                     paragraph = true
                 )
             }
+            }
 
+            SettingsGroup(SettingsOrder.ABOUT) {
             SectionLabel(stringResource(R.string.section_about))
             SettingsCard {
                 SettingsRow(
@@ -415,6 +430,7 @@ private fun HomeScreen() {
                     ),
                     paragraph = true
                 )
+            }
             }
         }
     }
