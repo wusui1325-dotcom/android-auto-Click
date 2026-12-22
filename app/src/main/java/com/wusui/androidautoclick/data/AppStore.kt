@@ -8,6 +8,7 @@ import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
+import com.wusui.androidautoclick.overlay.PointLock
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,14 @@ object AppStore {
 
     private val _deleteMode = MutableStateFlow(false)
     val deleteMode: StateFlow<Boolean> = _deleteMode.asStateFlow()
+
+    /**
+     * When true, dragging a marker does not change that point's coordinates.
+     * Process-scoped so hide/show of the overlay keeps the toggle.
+     * Default unlocked.
+     */
+    private val _pointsLocked = MutableStateFlow(PointLock.DEFAULT_LOCKED)
+    val pointsLocked: StateFlow<Boolean> = _pointsLocked.asStateFlow()
 
     /** true = vertical control bar */
     private val _barVertical = MutableStateFlow(false)
@@ -142,6 +151,10 @@ object AppStore {
 
     fun setDeleteMode(on: Boolean) {
         _deleteMode.value = on
+    }
+
+    fun setPointsLocked(on: Boolean) {
+        _pointsLocked.value = on
     }
 
     fun addClickPoint(x: Float, y: Float): TouchNode {

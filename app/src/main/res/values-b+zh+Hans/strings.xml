@@ -60,6 +60,7 @@
     <string name="action_stop">停止</string>
     <string name="action_add_point">加点</string>
     <string name="action_drag">拖拽</string>
+    <string name="action_lock_points">锁定点位</string>
     <string name="action_delete">删除</string>
     <string name="action_delete_pick">选删</string>
     <string name="action_record">录制</string>

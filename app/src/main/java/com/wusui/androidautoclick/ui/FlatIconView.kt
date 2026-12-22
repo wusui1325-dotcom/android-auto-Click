@@ -18,7 +18,8 @@ class FlatIconView @JvmOverloads constructor(
 
     enum class Kind {
         PLAY, STOP, PLUS, DRAG, DELETE, RECORD, RECORD_ON,
-        COLLAPSE, EXPAND, SAVE, SCHEME, PARAMS, CLOSE
+        COLLAPSE, EXPAND, SAVE, SCHEME, PARAMS, CLOSE,
+        LOCK, LOCK_ON
     }
 
     var kind: Kind = Kind.PLAY
@@ -153,6 +154,26 @@ class FlatIconView @JvmOverloads constructor(
                 // × in thin box optional — just ×
                 canvas.drawLine(l + stroke, t + stroke, r - stroke, b - stroke, paint)
                 canvas.drawLine(r - stroke, t + stroke, l + stroke, b - stroke, paint)
+            }
+            Kind.LOCK, Kind.LOCK_ON -> {
+                val bodyTop = t + (b - t) * 0.42f
+                tmp.set(l + (r - l) * 0.18f, bodyTop, r - (r - l) * 0.18f, b - stroke)
+                canvas.drawRoundRect(tmp, stroke, stroke, paint)
+                val shackle = RectF(
+                    l + (r - l) * 0.30f,
+                    t + stroke,
+                    r - (r - l) * 0.30f,
+                    bodyTop + (b - bodyTop) * 0.35f
+                )
+                if (kind == Kind.LOCK_ON) {
+                    canvas.drawArc(shackle, 180f, 180f, false, paint)
+                    canvas.drawLine(shackle.left, shackle.centerY(), shackle.left, bodyTop, paint)
+                    canvas.drawLine(shackle.right, shackle.centerY(), shackle.right, bodyTop, paint)
+                    canvas.drawCircle(cx, (bodyTop + b) / 2f, stroke * 0.7f, fill)
+                } else {
+                    canvas.drawArc(shackle, 200f, 160f, false, paint)
+                    canvas.drawLine(shackle.left, shackle.centerY(), shackle.left, bodyTop, paint)
+                }
             }
         }
     }

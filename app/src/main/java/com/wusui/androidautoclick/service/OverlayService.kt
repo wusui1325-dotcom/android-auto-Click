@@ -41,6 +41,7 @@ import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.LayoutOffset
 import com.wusui.androidautoclick.overlay.OverlayGeometry
+import com.wusui.androidautoclick.overlay.PointLock
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.ui.FlatIconView
@@ -129,14 +130,16 @@ class OverlayService : Service() {
         rememberScreen()
         displayManager?.registerDisplayListener(displayListener, mainHandler)
         startFg()
-        // Only refresh markers when nodes, deleteMode, or running-lock state actually change —
-        // NOT on every ClickEngine totalActions/currentOrder tick during playback.
+        // Only refresh markers when nodes, deleteMode, points-lock, or running-lock
+        // state actually change — NOT on every ClickEngine totalActions/currentOrder
+        // tick during playback.
         observeJob = scope?.launch {
             combine(
                 AppStore.nodes,
                 AppStore.deleteMode,
+                AppStore.pointsLocked,
                 ClickEngine.status.map { it.running }.distinctUntilChanged()
-            ) { _, _, _ -> }
+            ) { _, _, _, _ -> }
                 .collect {
                     if (!draggingMarker) {
                         markersDirty = false
@@ -151,8 +154,9 @@ class OverlayService : Service() {
                 AppStore.deleteMode,
                 AppStore.barVertical,
                 AppStore.barSize,
+                AppStore.pointsLocked,
                 ClickEngine.status
-            ) { _, _, _, _ -> }
+            ) { _, _, _, _, _ -> }
                 .collect {
                     rebuildBarIfNeeded()
                     toastEngineError()
@@ -409,7 +413,7 @@ class OverlayService : Service() {
     private fun rebuildBarIfNeeded() {
         val st = ClickEngine.status.value
         val key =
-            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
+            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}|${AppStore.pointsLocked.value}"
         if (key == lastBarKey) return
         // Animate only structure changes (expand / orientation / size), not play/record glyph flips
         val old = lastBarKey.split("|")
@@ -463,7 +467,7 @@ class OverlayService : Service() {
         val vertical = AppStore.barVertical.value
         val sizeIdx = AppStore.barSize.value
         lastBarKey =
-            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|$vertical|$sizeIdx"
+            "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|$vertical|$sizeIdx|${AppStore.pointsLocked.value}"
 
         val oldHost = barView
         if (animated && oldHost != null) {
@@ -514,11 +518,23 @@ class OverlayService : Service() {
             alpha = 0.96f
         }
 
-        fun iconBtn(kind: FlatIconView.Kind, label: String, danger: Boolean = false, onClick: () -> Unit) {
+        fun iconBtn(
+            kind: FlatIconView.Kind,
+            label: String,
+            danger: Boolean = false,
+            active: Boolean = false,
+            onClick: () -> Unit
+        ) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(sdp(8), sdp(4), sdp(8), sdp(4))
+                if (active) {
+                    background = GradientDrawable().apply {
+                        cornerRadius = sdp(8).toFloat()
+                        setColor(Color.parseColor("#E5E5EA"))
+                    }
+                }
                 setOnClickListener { onClick() }
             }
             val iconSize = sdp(22)
@@ -530,8 +546,9 @@ class OverlayService : Service() {
             col.addView(TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#6E6E73"))
+                setTextColor(if (active) Color.parseColor("#1D1D1F") else Color.parseColor("#6E6E73"))
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, sdp(9).toFloat().coerceAtLeast(8f))
+                if (active) typeface = Typeface.DEFAULT_BOLD
             })
             row.addView(col)
         }
@@ -582,6 +599,15 @@ class OverlayService : Service() {
                     }
                 }
                 SessionType.SINGLE -> { }
+            }
+            val pointsLocked = AppStore.pointsLocked.value
+            iconBtn(
+                if (pointsLocked) FlatIconView.Kind.LOCK_ON else FlatIconView.Kind.LOCK,
+                s(R.string.action_lock_points),
+                active = pointsLocked
+            ) {
+                AppStore.setPointsLocked(!AppStore.pointsLocked.value)
+                rebuildBar(animated = false)
             }
             iconBtn(FlatIconView.Kind.SAVE, s(R.string.action_save)) { showSaveScheme() }
             iconBtn(FlatIconView.Kind.SCHEME, s(R.string.action_scheme)) { showUseScheme() }
@@ -896,7 +922,9 @@ class OverlayService : Service() {
             val longRun = Runnable {
                 longFired = true
                 wrap.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                showNodePopup(node)
+                if (PointLock.longPressOpensPopup(AppStore.pointsLocked.value)) {
+                    showNodePopup(node)
+                }
             }
             // Use DragShell-style: handle on the wrap via listener after making it the touch target
             wrap.setOnTouchListener { _, e ->
@@ -935,9 +963,11 @@ class OverlayService : Service() {
                         if (OverlayGeometry.exceededSlop(dx, dy, slop)) {
                             if (!followed) mainHandler.removeCallbacks(longRun)
                             followed = true
-                            params.x = ix + dx.toInt()
-                            params.y = iy + dy.toInt()
-                            try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
+                            if (PointLock.dragUpdatesCoordinate(AppStore.pointsLocked.value)) {
+                                params.x = ix + dx.toInt()
+                                params.y = iy + dy.toInt()
+                                try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
+                            }
                         }
                         true
                     }
@@ -947,7 +977,7 @@ class OverlayService : Service() {
                         val dy = e.rawY - ty
                         val shouldCommit = OverlayGeometry.exceededSlop(dx, dy, commitSlop)
                         val liveNode = AppStore.nodes.value.find { it.id == node.id } ?: node
-                        if (shouldCommit) {
+                        if (shouldCommit && PointLock.dragUpdatesCoordinate(AppStore.pointsLocked.value)) {
                             // Prefer DOWN screen position + finger delta, not
                             // params + a possibly stale layoutOffset, and not
                             // a getLocationOnScreen taken after updateViewLayout.
@@ -968,7 +998,14 @@ class OverlayService : Service() {
                                     liveNode.x, liveNode.y, sw, sh
                                 )
                             ) {
-                                AppStore.moveNode(liveNode.id, saved.first, saved.second)
+                                val (nx, ny) = PointLock.coordinateAfterDrag(
+                                    AppStore.pointsLocked.value,
+                                    liveNode.x, liveNode.y,
+                                    saved.first, saved.second
+                                )
+                                if (nx != liveNode.x || ny != liveNode.y) {
+                                    AppStore.moveNode(liveNode.id, nx, ny)
+                                }
                             } else if (params.x != ix || params.y != iy) {
                                 params.x = ix
                                 params.y = iy
