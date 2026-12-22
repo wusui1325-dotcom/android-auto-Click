@@ -16,19 +16,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -37,14 +40,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -64,6 +68,9 @@ import com.wusui.androidautoclick.service.PermissionHelper
 import com.wusui.androidautoclick.ui.components.SectionLabel
 import com.wusui.androidautoclick.ui.components.SettingsCard
 import com.wusui.androidautoclick.ui.components.SettingsRow
+import com.wusui.androidautoclick.ui.layout.AdaptLayout
+import com.wusui.androidautoclick.ui.layout.settingsColumn
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -95,7 +102,7 @@ class MainActivity : AppCompatActivity() {
 }
 
 @Composable
-private fun HomeScreen() {
+internal fun HomeScreen() {
     val context = LocalContext.current
     var a11y by remember { mutableStateOf(PermissionHelper.isAccessibilityEnabled(context)) }
     var overlay by remember { mutableStateOf(PermissionHelper.canDrawOverlay(context)) }
@@ -150,7 +157,6 @@ private fun HomeScreen() {
     }
 
     val config = LocalConfiguration.current
-    val twoPane = config.screenWidthDp >= 640
     val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
     val ensureReady: (() -> Unit) -> Unit = { block ->
         if (!ready) {
@@ -172,132 +178,209 @@ private fun HomeScreen() {
         }
     }
 
-    if (twoPane) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .background(AppColors.bg())
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                HomeHeader(landscape)
-                Spacer(Modifier.height(12.dp))
-                FirstRunCard()
-                Spacer(Modifier.height(12.dp))
-                StartBlock(
-                    overlayRunning, ready, startSubtitle, sessionOpen, liveNodes.size, sessionType,
-                    pickType, ensureReady,
-                    onPick = { pickType = it },
-                    onContinue = { startOverlay(context, type = null) },
-                    onFresh = { AppStore.endSession() },
-                    clickBackend = clickBackend
-                )
-                Spacer(Modifier.height(16.dp))
-                PermissionsBlock(clickBackend, a11y, overlay)
-                Spacer(Modifier.height(16.dp))
-                MethodBlock(clickBackend, rootStatus, rootStatusLabel, rootBusy)
-                Spacer(Modifier.height(16.dp))
-                BarBlock(barVertical, barSize, overlayRunning)
-                Spacer(Modifier.height(16.dp))
-                LanguageBlock(currentLang)
-                Spacer(Modifier.height(24.dp))
-            }
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                RadarSection()
-                Spacer(Modifier.height(16.dp))
-                RhythmSection()
-                Spacer(Modifier.height(16.dp))
-                SchemeSection()
-                Spacer(Modifier.height(16.dp))
-                GuideSection()
-                Spacer(Modifier.height(16.dp))
-                AboutBlock()
-                Spacer(Modifier.height(24.dp))
-            }
-        }
-    } else {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(AppColors.bg())
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp)
-        ) {
-            HomeHeader(landscape)
-            Spacer(Modifier.height(16.dp))
-            FirstRunCard()
-            Spacer(Modifier.height(12.dp))
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(AppColors.bg())
+    ) {
+        val density = LocalDensity.current
+        val direction = LocalLayoutDirection.current
+        val bars = WindowInsets.safeDrawing.union(WindowInsets.ime)
+        val minContentPx = with(density) { 160.dp.roundToPx() }
+        val insets = AdaptLayout.cappedInsets(
+            widthPx = constraints.maxWidth,
+            heightPx = constraints.maxHeight,
+            left = bars.getLeft(density, direction),
+            top = bars.getTop(density),
+            right = bars.getRight(density, direction),
+            bottom = bars.getBottom(density),
+            minContentPx = minContentPx
+        )
+        val usableW = with(density) { (constraints.maxWidth - insets.left - insets.right).toDp() }
+        val usableH = with(density) { (constraints.maxHeight - insets.top - insets.bottom).toDp() }
+        val metrics = AdaptLayout.pageMetrics(
+            usableW.value.roundToInt(),
+            usableH.value.roundToInt()
+        )
+        val twoPane = usableW.value.roundToInt() >= 640 && !metrics.shortHeight
+
+        @Composable
+        fun StartBlock(compact: Boolean) {
             StartBlock(
-                overlayRunning, ready, startSubtitle, sessionOpen, liveNodes.size, sessionType,
-                pickType, ensureReady,
+                overlayRunning = overlayRunning,
+                ready = ready,
+                startSubtitle = startSubtitle,
+                sessionOpen = sessionOpen,
+                pointCount = liveNodes.size,
+                sessionType = sessionType,
+                pickType = pickType,
+                ensureReady = ensureReady,
                 onPick = { pickType = it },
                 onContinue = { startOverlay(context, type = null) },
                 onFresh = { AppStore.endSession() },
-                clickBackend = clickBackend
+                clickBackend = clickBackend,
+                compact = compact
             )
-            Spacer(Modifier.height(16.dp))
-            RadarSection()
-            Spacer(Modifier.height(16.dp))
-            PermissionsBlock(clickBackend, a11y, overlay)
-            Spacer(Modifier.height(16.dp))
-            MethodBlock(clickBackend, rootStatus, rootStatusLabel, rootBusy)
-            Spacer(Modifier.height(16.dp))
-            BarBlock(barVertical, barSize, overlayRunning)
-            Spacer(Modifier.height(16.dp))
-            RhythmSection()
-            Spacer(Modifier.height(16.dp))
-            SchemeSection()
-            Spacer(Modifier.height(16.dp))
-            LanguageBlock(currentLang)
-            Spacer(Modifier.height(16.dp))
-            GuideSection()
-            Spacer(Modifier.height(16.dp))
-            AboutBlock()
-            Spacer(Modifier.height(24.dp))
+        }
+
+        val startArgs = @Composable { StartBlock(metrics.shortHeight) }
+
+        if (twoPane) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(
+                        start = with(density) { insets.left.toDp() },
+                        top = with(density) { insets.top.toDp() },
+                        end = with(density) { insets.right.toDp() },
+                        bottom = with(density) { insets.bottom.toDp() }
+                    )
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("settings-column"),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    HomeHeader(landscape)
+                    Spacer(Modifier.height(12.dp))
+                    FirstRunCard()
+                    Spacer(Modifier.height(12.dp))
+                    startArgs()
+                    Spacer(Modifier.height(16.dp))
+                    PermissionsBlock(clickBackend, a11y, overlay)
+                    Spacer(Modifier.height(16.dp))
+                    MethodBlock(clickBackend, rootStatus, rootStatusLabel, rootBusy)
+                    Spacer(Modifier.height(16.dp))
+                    BarBlock(barVertical, barSize, overlayRunning)
+                    Spacer(Modifier.height(16.dp))
+                    LanguageBlock(currentLang)
+                    Spacer(Modifier.height(24.dp))
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    RadarSection()
+                    Spacer(Modifier.height(16.dp))
+                    RhythmSection()
+                    Spacer(Modifier.height(16.dp))
+                    SchemeSection()
+                    Spacer(Modifier.height(16.dp))
+                    HelpBlock()
+                    Spacer(Modifier.height(16.dp))
+                    GuideSection()
+                    Spacer(Modifier.height(16.dp))
+                    AboutBlock()
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(
+                        start = with(density) { insets.left.toDp() },
+                        top = with(density) { insets.top.toDp() },
+                        end = with(density) { insets.right.toDp() },
+                        bottom = with(density) { insets.bottom.toDp() }
+                    )
+                    .settingsColumn(metrics)
+                    .testTag("settings-column")
+                    .fillMaxHeight()
+            ) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = metrics.horizontalPaddingDp.dp,
+                            vertical = metrics.verticalPaddingDp.dp
+                        )
+                ) {
+                    HomeHeader(landscape)
+                    Spacer(Modifier.height(metrics.headerGapDp.dp))
+                    FirstRunCard()
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    if (!metrics.shortHeight) {
+                        startArgs()
+                        Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    }
+                    RadarSection()
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    PermissionsBlock(clickBackend, a11y, overlay, metrics.shortHeight)
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    MethodBlock(clickBackend, rootStatus, rootStatusLabel, rootBusy, metrics.shortHeight)
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    BarBlock(barVertical, barSize, overlayRunning, metrics.shortHeight)
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    RhythmSection()
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    SchemeSection()
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    LanguageBlock(currentLang, metrics.shortHeight)
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    HelpBlock(metrics.shortHeight)
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    GuideSection()
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                    AboutBlock(metrics.shortHeight)
+                    Spacer(Modifier.height(metrics.sectionGapDp.dp))
+                }
+                if (metrics.shortHeight) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = metrics.horizontalPaddingDp.dp)
+                            .padding(bottom = metrics.verticalPaddingDp.dp)
+                            .testTag("primary-action")
+                    ) {
+                        startArgs()
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PermissionsBlock(clickBackend: ClickBackend, a11y: Boolean, overlay: Boolean) {
+private fun PermissionsBlock(
+    clickBackend: ClickBackend,
+    a11y: Boolean,
+    overlay: Boolean,
+    compact: Boolean = false
+) {
     val context = LocalContext.current
-    SectionLabel(stringResource(R.string.section_permissions))
-        SettingsCard {
-            SettingsRow(
-                title = stringResource(R.string.a11y_title),
-                subtitle = when {
-                    clickBackend == ClickBackend.ROOT && a11y ->
-                        stringResource(R.string.a11y_on_root_mode)
-                    clickBackend == ClickBackend.ROOT && !a11y ->
-                        stringResource(R.string.a11y_off_root_mode)
-                    a11y -> stringResource(R.string.a11y_on)
-                    else -> stringResource(R.string.a11y_off_hint)
-                },
-                trailing = if (a11y) "✓" else stringResource(R.string.go_enable),
-                showArrow = !a11y,
-                onClick = { if (!a11y) PermissionHelper.openAccessibilitySettings(context) }
-            )
-            SettingsRow(
-                title = stringResource(R.string.overlay_title),
-                subtitle = if (overlay) stringResource(R.string.overlay_on) else stringResource(R.string.overlay_off_hint),
-                trailing = if (overlay) "✓" else stringResource(R.string.go_enable),
-                showArrow = !overlay,
-                onClick = { if (!overlay) PermissionHelper.openOverlaySettings(context) }
-            )
-        }
+    SectionLabel(compact = compact, text = stringResource(R.string.section_permissions))
+    SettingsCard {
+        SettingsRow(
+            title = stringResource(R.string.a11y_title),
+            subtitle = when {
+                clickBackend == ClickBackend.ROOT && a11y ->
+                    stringResource(R.string.a11y_on_root_mode)
+                clickBackend == ClickBackend.ROOT && !a11y ->
+                    stringResource(R.string.a11y_off_root_mode)
+                a11y -> stringResource(R.string.a11y_on)
+                else -> stringResource(R.string.a11y_off_hint)
+            },
+            trailing = if (a11y) "✓" else stringResource(R.string.go_enable),
+            showArrow = !a11y,
+            onClick = { if (!a11y) PermissionHelper.openAccessibilitySettings(context) }
+        )
+        SettingsRow(
+            title = stringResource(R.string.overlay_title),
+            subtitle = if (overlay) stringResource(R.string.overlay_on) else stringResource(R.string.overlay_off_hint),
+            trailing = if (overlay) "✓" else stringResource(R.string.go_enable),
+            showArrow = !overlay,
+            onClick = { if (!overlay) PermissionHelper.openOverlaySettings(context) }
+        )
+    }
 }
 
 @Composable
@@ -305,90 +388,96 @@ private fun MethodBlock(
     clickBackend: ClickBackend,
     rootStatus: RootStatus,
     rootStatusLabel: String,
-    rootBusy: Boolean
+    rootBusy: Boolean,
+    compact: Boolean = false
 ) {
     val context = LocalContext.current
-    SectionLabel(stringResource(R.string.section_click_method))
-        SettingsCard {
-            val a11ySelected = clickBackend == ClickBackend.ACCESSIBILITY
+    SectionLabel(compact = compact, text = stringResource(R.string.section_click_method))
+    SettingsCard {
+        val a11ySelected = clickBackend == ClickBackend.ACCESSIBILITY
+        SettingsRow(
+            title = stringResource(R.string.click_method_a11y),
+            subtitle = stringResource(R.string.click_method_a11y_sub),
+            trailing = if (a11ySelected) "✓" else "",
+            showArrow = !a11ySelected,
+            onClick = { AppStore.setClickBackend(ClickBackend.ACCESSIBILITY) }
+        )
+        val rootSelected = clickBackend == ClickBackend.ROOT
+        SettingsRow(
+            title = stringResource(R.string.click_method_root),
+            subtitle = stringResource(R.string.click_method_root_sub),
+            trailing = when {
+                rootBusy -> "…"
+                rootSelected && rootStatus == RootStatus.AUTHORIZED -> "✓"
+                else -> rootStatusLabel
+            },
+            showArrow = !rootSelected || rootStatus != RootStatus.AUTHORIZED,
+            onClick = {
+                AppStore.setClickBackend(ClickBackend.ROOT)
+                if (rootStatus != RootStatus.AUTHORIZED && !rootBusy) {
+                    RootClickBackend.requestAccess(context)
+                }
+            }
+        )
+        SettingsRow(
+            title = stringResource(R.string.root_record_hint)
+        )
+    }
+}
+
+@Composable
+private fun LanguageBlock(currentLang: AppLang, compact: Boolean = false) {
+    val context = LocalContext.current
+    SectionLabel(compact = compact, text = stringResource(R.string.section_language))
+    SettingsCard {
+        AppLang.entries.forEach { lang ->
+            val selected = lang == currentLang
             SettingsRow(
-                title = stringResource(R.string.click_method_a11y),
-                subtitle = stringResource(R.string.click_method_a11y_sub),
-                trailing = if (a11ySelected) "✓" else "",
-                showArrow = !a11ySelected,
-                onClick = { AppStore.setClickBackend(ClickBackend.ACCESSIBILITY) }
-            )
-            val rootSelected = clickBackend == ClickBackend.ROOT
-            SettingsRow(
-                title = stringResource(R.string.click_method_root),
-                subtitle = stringResource(R.string.click_method_root_sub),
-                trailing = when {
-                    rootBusy -> "…"
-                    rootSelected && rootStatus == RootStatus.AUTHORIZED -> "✓"
-                    else -> rootStatusLabel
-                },
-                showArrow = !rootSelected || rootStatus != RootStatus.AUTHORIZED,
+                title = stringResource(lang.labelRes()),
+                trailing = if (selected) "✓" else "",
+                showArrow = !selected,
                 onClick = {
-                    AppStore.setClickBackend(ClickBackend.ROOT)
-                    if (rootStatus != RootStatus.AUTHORIZED && !rootBusy) {
-                        RootClickBackend.requestAccess(context)
+                    if (!selected) {
+                        AppStore.setLanguage(lang.tag)
+                        // AppCompat locales alone may not refresh Compose stringResource
+                        (context as? Activity)?.recreate()
                     }
                 }
             )
-            SettingsRow(
-                title = stringResource(R.string.root_record_hint)
-            )
         }
+    }
 }
 
 @Composable
-private fun LanguageBlock(currentLang: AppLang) {
-    val context = LocalContext.current
-    SectionLabel(stringResource(R.string.section_language))
-        SettingsCard {
-            AppLang.entries.forEach { lang ->
-                val selected = lang == currentLang
-                SettingsRow(
-                    title = stringResource(lang.labelRes()),
-                    trailing = if (selected) "✓" else "",
-                    showArrow = !selected,
-                    onClick = {
-                        if (!selected) {
-                            AppStore.setLanguage(lang.tag)
-                            // AppCompat locales alone may not refresh Compose stringResource
-                            (context as? Activity)?.recreate()
-                        }
-                    }
-                )
-            }
+private fun BarBlock(
+    barVertical: Boolean,
+    barSize: Int,
+    overlayRunning: Boolean,
+    compact: Boolean = false
+) {
+    SectionLabel(compact = compact, text = stringResource(R.string.section_control_bar))
+    SettingsCard {
+        SettingsRow(
+            title = stringResource(R.string.bar_orientation),
+            subtitle = if (barVertical) stringResource(R.string.bar_vertical_now) else stringResource(R.string.bar_horizontal_now),
+            trailing = if (barVertical) stringResource(R.string.bar_to_horizontal) else stringResource(R.string.bar_to_vertical),
+            showArrow = true,
+            onClick = { AppStore.setBarVertical(!barVertical) }
+        )
+        val sizeLabel = when (barSize) {
+            0 -> stringResource(R.string.size_s)
+            2 -> stringResource(R.string.size_l)
+            else -> stringResource(R.string.size_m)
         }
-}
-
-@Composable
-private fun BarBlock(barVertical: Boolean, barSize: Int, overlayRunning: Boolean) {
-    SectionLabel(stringResource(R.string.section_control_bar))
-        SettingsCard {
-            SettingsRow(
-                title = stringResource(R.string.bar_orientation),
-                subtitle = if (barVertical) stringResource(R.string.bar_vertical_now) else stringResource(R.string.bar_horizontal_now),
-                trailing = if (barVertical) stringResource(R.string.bar_to_horizontal) else stringResource(R.string.bar_to_vertical),
-                showArrow = true,
-                onClick = { AppStore.setBarVertical(!barVertical) }
-            )
-            val sizeLabel = when (barSize) {
-                0 -> stringResource(R.string.size_s)
-                2 -> stringResource(R.string.size_l)
-                else -> stringResource(R.string.size_m)
-            }
-            SettingsRow(
-                title = stringResource(R.string.bar_size),
-                subtitle = stringResource(R.string.bar_size_hint, sizeLabel),
-                trailing = sizeLabel,
-                showArrow = true,
-                onClick = { AppStore.setBarSize((barSize + 1) % 3) }
-            )
-            RecenterRow(overlayRunning)
-        }
+        SettingsRow(
+            title = stringResource(R.string.bar_size),
+            subtitle = stringResource(R.string.bar_size_hint, sizeLabel),
+            trailing = sizeLabel,
+            showArrow = true,
+            onClick = { AppStore.setBarSize((barSize + 1) % 3) }
+        )
+        RecenterRow(overlayRunning)
+    }
 }
 
 @Composable
@@ -404,11 +493,12 @@ private fun StartBlock(
     onPick: (Boolean) -> Unit,
     onContinue: () -> Unit,
     onFresh: () -> Unit,
-    clickBackend: ClickBackend
+    clickBackend: ClickBackend,
+    compact: Boolean = false
 ) {
     val context = LocalContext.current
     val pending = sessionOpen && pointCount > 0 && !overlayRunning
-    SectionLabel(stringResource(R.string.section_start))
+    SectionLabel(compact = compact, text = stringResource(R.string.section_start))
     SettingsCard {
         if (overlayRunning) {
             SettingsRow(
@@ -470,38 +560,60 @@ private fun StartBlock(
         }
     }
     if (pickType && ready && !overlayRunning) {
-        Spacer(Modifier.height(12.dp))
-        SectionLabel(stringResource(R.string.section_start_type))
-        SettingsCard {
-            SessionType.entries.forEach { type ->
+        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
+        SectionLabel(compact = compact, text = stringResource(R.string.section_start_type))
+        val typeCard = @Composable {
+            SettingsCard {
+                SessionType.entries.forEach { type ->
+                    SettingsRow(
+                        title = stringResource(type.labelRes()),
+                        subtitle = when (type) {
+                            SessionType.SINGLE -> stringResource(R.string.session_single_sub)
+                            SessionType.MULTI -> stringResource(R.string.session_multi_sub)
+                            SessionType.RECORD -> stringResource(
+                                if (clickBackend == ClickBackend.ROOT) R.string.session_record_sub_root
+                                else R.string.session_record_sub
+                            )
+                        },
+                        showArrow = true,
+                        onClick = {
+                            onPick(false)
+                            startOverlay(context, type)
+                        }
+                    )
+                }
                 SettingsRow(
-                    title = stringResource(type.labelRes()),
-                    subtitle = when (type) {
-                        SessionType.SINGLE -> stringResource(R.string.session_single_sub)
-                        SessionType.MULTI -> stringResource(R.string.session_multi_sub)
-                        SessionType.RECORD -> stringResource(
-                            if (clickBackend == ClickBackend.ROOT) R.string.session_record_sub_root
-                            else R.string.session_record_sub
-                        )
-                    },
-                    showArrow = true,
-                    onClick = {
-                        onPick(false)
-                        startOverlay(context, type)
-                    }
+                    title = stringResource(R.string.cancel),
+                    onClick = { onPick(false) }
                 )
             }
-            SettingsRow(
-                title = stringResource(R.string.cancel),
-                onClick = { onPick(false) }
-            )
+        }
+        if (compact) {
+            Column(
+                Modifier
+                    .heightIn(max = 168.dp)
+                    .verticalScroll(rememberScrollState())
+            ) { typeCard() }
+        } else {
+            typeCard()
         }
     }
 }
 
 @Composable
-private fun AboutBlock() {
-    SectionLabel(stringResource(R.string.section_about))
+private fun HelpBlock(compact: Boolean = false) {
+    SectionLabel(compact = compact, text = stringResource(R.string.section_help))
+    SettingsCard {
+        SettingsRow(
+            title = stringResource(R.string.help_title),
+            subtitle = stringResource(R.string.help_body)
+        )
+    }
+}
+
+@Composable
+private fun AboutBlock(compact: Boolean = false) {
+    SectionLabel(compact = compact, text = stringResource(R.string.section_about))
     SettingsCard {
         SettingsRow(
             title = stringResource(R.string.about_title),

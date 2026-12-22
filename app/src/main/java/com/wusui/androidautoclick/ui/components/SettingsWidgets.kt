@@ -6,15 +6,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -26,24 +31,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.wusui.androidautoclick.ui.AppColors
+import com.wusui.androidautoclick.ui.layout.AdaptLayout
+import com.wusui.androidautoclick.ui.layout.atLeastTouchTarget
+import kotlin.math.roundToInt
 
 @Composable
-fun SectionLabel(text: String, emphasize: Boolean = false) {
+fun SectionLabel(text: String, emphasize: Boolean = false, compact: Boolean = false) {
     Text(
         text = text,
         color = if (emphasize) AppColors.text() else AppColors.secondary(),
         fontSize = 13.sp,
         fontWeight = if (emphasize) FontWeight.Bold else FontWeight.SemiBold,
         letterSpacing = (-0.01).em,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        softWrap = true,
+        modifier = Modifier.padding(
+            horizontal = 4.dp,
+            vertical = if (compact) 4.dp else 8.dp
+        )
     )
 }
 
@@ -70,7 +88,8 @@ fun SettingsRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    Row(
+    val prose = trailing == null && !showArrow
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -80,29 +99,75 @@ fun SettingsRow(
                     onClick = onClick
                 ) else Modifier
             )
+            .atLeastTouchTarget()
             .background(if (pressed) AppColors.selected() else AppColors.card())
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = AdaptLayout.ROW_H_PADDING_DP.dp, vertical = 10.dp)
+            .heightIn(min = AdaptLayout.TOUCH_MIN_DP.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = AppColors.text(),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.01).em
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, color = AppColors.secondary(), fontSize = 12.sp, lineHeight = 16.sp)
+        val trailingMax = AdaptLayout.trailingMaxDp(
+            maxWidth.value.roundToInt(),
+            showArrow
+        ).dp
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = AppColors.text(),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.01).em,
+                    softWrap = true,
+                    maxLines = if (prose) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        subtitle,
+                        color = AppColors.secondary(),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        softWrap = true,
+                        maxLines = if (prose) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-        if (trailing != null) {
-            Text(trailing, color = AppColors.secondary(), fontSize = 15.sp)
-            Spacer(Modifier.width(6.dp))
-        }
-        if (showArrow) {
-            Text("›", color = AppColors.arrow, fontSize = 20.sp)
+            if (trailing != null || showArrow) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (trailing != null) {
+                        Text(
+                            trailing,
+                            color = AppColors.secondary(),
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.End,
+                            softWrap = true,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = trailingMax)
+                        )
+                    }
+                    if (showArrow) {
+                        if (trailing != null) {
+                            Spacer(Modifier.width(AdaptLayout.TRAILING_GAP_DP.dp))
+                        }
+                        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        Text(
+                            "›",
+                            color = AppColors.arrow,
+                            fontSize = 20.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .widthIn(min = AdaptLayout.ARROW_SLOT_DP.dp)
+                                .scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -113,20 +178,30 @@ fun GraySwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val border = if (checked) AppColors.trackBorderOn else AppColors.trackBorderOff
     Box(
         modifier = Modifier
-            .size(46.dp, 28.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(track)
-            .border(1.dp, border, RoundedCornerShape(14.dp))
-            .clickable { onCheckedChange(!checked) },
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+            .clickable { onCheckedChange(!checked) }
+            .atLeastTouchTarget()
+            .sizeIn(
+                minWidth = AdaptLayout.TOUCH_MIN_DP.dp,
+                minHeight = AdaptLayout.TOUCH_MIN_DP.dp
+            ),
+        contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier
-                .padding(2.dp)
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(AppColors.knob)
-        )
+            modifier = Modifier
+                .size(46.dp, 28.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(track)
+                .border(1.dp, border, RoundedCornerShape(14.dp)),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+            Box(
+                Modifier
+                    .padding(2.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.knob)
+            )
+        }
     }
 }
 
@@ -135,14 +210,32 @@ fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, onChang
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable { onChange(!checked) }
+            .atLeastTouchTarget()
+            .padding(horizontal = AdaptLayout.ROW_H_PADDING_DP.dp, vertical = 8.dp)
+            .heightIn(min = AdaptLayout.TOUCH_MIN_DP.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = AppColors.text(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(
+                title,
+                color = AppColors.text(),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                softWrap = true,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
             if (subtitle != null) {
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, color = AppColors.secondary(), fontSize = 12.sp)
+                Text(
+                    subtitle,
+                    color = AppColors.secondary(),
+                    fontSize = 12.sp,
+                    softWrap = true,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         GraySwitch(checked, onChange)
@@ -157,7 +250,14 @@ fun NumberField(
     text: Boolean = false,
     fieldWidth: Int = 72
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val width = fieldWidth.coerceAtLeast(AdaptLayout.TOUCH_MIN_DP)
+    Row(
+        Modifier
+            .defaultMinSize(minHeight = AdaptLayout.TOUCH_MIN_DP.dp)
+            .atLeastTouchTarget(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Spacer(Modifier.height(AdaptLayout.TOUCH_MIN_DP.dp))
         BasicTextField(
             value = value,
             onValueChange = onChange,
@@ -168,15 +268,24 @@ fun NumberField(
             textStyle = TextStyle(color = AppColors.text(), fontSize = 15.sp),
             cursorBrush = SolidColor(AppColors.text()),
             modifier = Modifier
-                .width(fieldWidth.dp)
+                .widthIn(min = AdaptLayout.TOUCH_MIN_DP.dp, max = width.dp)
+                .height(AdaptLayout.TOUCH_MIN_DP.dp)
+                .semantics(mergeDescendants = true) {}
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (AppColors.isDark()) AppColors.circleDark else AppColors.circleLight)
                 .border(1.dp, AppColors.divider(), RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp)
         )
         if (suffix.isNotEmpty()) {
             Spacer(Modifier.width(6.dp))
-            Text(suffix, color = AppColors.secondary(), fontSize = 13.sp)
+            Text(
+                suffix,
+                color = AppColors.secondary(),
+                fontSize = 13.sp,
+                softWrap = true,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -188,6 +297,8 @@ fun ActionButton(label: String, onClick: () -> Unit, danger: Boolean = false) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .atLeastTouchTarget()
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
@@ -202,15 +313,20 @@ fun ActionButton(label: String, onClick: () -> Unit, danger: Boolean = false) {
                 if (danger) AppColors.danger.copy(alpha = 0.5f) else AppColors.arrow,
                 RoundedCornerShape(10.dp)
             )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .heightIn(min = AdaptLayout.TOUCH_MIN_DP.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
             color = if (danger) AppColors.danger else AppColors.text(),
             fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            softWrap = true,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -221,10 +337,11 @@ fun CircleBack(onClick: () -> Unit) {
     val pressed by interaction.collectIsPressedAsState()
     Box(
         Modifier
-            .size(36.dp)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .atLeastTouchTarget()
+            .size(AdaptLayout.TOUCH_MIN_DP.dp)
             .clip(CircleShape)
-            .background(if (pressed) AppColors.circleBtnPressed() else AppColors.circleBtn())
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .background(if (pressed) AppColors.circleBtnPressed() else AppColors.circleBtn()),
         contentAlignment = Alignment.Center
     ) {
         Text("‹", color = AppColors.text(), fontSize = 22.sp, fontWeight = FontWeight.Medium)
