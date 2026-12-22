@@ -21,6 +21,7 @@ import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.PointDuplicate
 import com.wusui.androidautoclick.overlay.PointFrame
+import com.wusui.androidautoclick.overlay.PointLock
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.overlay.ScreenSize
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,6 +97,14 @@ object AppStore {
     /** Null means no target: a run injects exactly as it does without this gate. */
     private val _targetApp = MutableStateFlow<TargetApp?>(null)
     val targetApp: StateFlow<TargetApp?> = _targetApp.asStateFlow()
+
+    /**
+     * When true, dragging a marker does not change that point's coordinates.
+     * Process-scoped so hide/show of the overlay keeps the toggle.
+     * Default unlocked.
+     */
+    private val _pointsLocked = MutableStateFlow(PointLock.DEFAULT_LOCKED)
+    val pointsLocked: StateFlow<Boolean> = _pointsLocked.asStateFlow()
 
     /** Short tick when a click actually injects. Default on. */
     private val _clickHaptic = MutableStateFlow(true)
@@ -248,6 +257,10 @@ object AppStore {
 
     fun setDeleteMode(on: Boolean) {
         _deleteMode.value = on
+    }
+
+    fun setPointsLocked(on: Boolean) {
+        _pointsLocked.value = on
     }
 
     private val lastAddedPointUndo = LastAddedPointUndo()

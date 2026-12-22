@@ -65,6 +65,7 @@ import com.wusui.androidautoclick.overlay.NodePopupModel
 import com.wusui.androidautoclick.overlay.OffscreenEdge
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.PointCoordinates
+import com.wusui.androidautoclick.overlay.PointLock
 import com.wusui.androidautoclick.overlay.PointNudge
 import com.wusui.androidautoclick.overlay.PointRef
 import com.wusui.androidautoclick.overlay.ScreenAwake
@@ -207,8 +208,9 @@ class OverlayService : Service() {
             combine(
                 AppStore.nodes,
                 AppStore.deleteMode,
+                AppStore.pointsLocked,
                 ClickEngine.status.map { it.running }.distinctUntilChanged()
-            ) { _, _, _ -> }
+            ) { _, _, _, _ -> }
                 .collect {
                     if (!draggingMarker) {
                         markersDirty = false
@@ -815,7 +817,7 @@ class OverlayService : Service() {
 
     private fun barStructureKey(): String {
         val st = ClickEngine.status.value
-        return "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.paused}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
+        return "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.paused}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}|${AppStore.pointsLocked.value}"
     }
 
     private fun rebuildBarIfNeeded() {
@@ -827,7 +829,7 @@ class OverlayService : Service() {
         // Animate only structure changes (expand / orientation / size), not play/record glyph flips
         val old = lastBarKey.split("|")
         val neu = key.split("|")
-        val structural = old.size >= 8 && neu.size >= 8 &&
+        val structural = old.size >= 9 && neu.size >= 9 &&
             (old[0] != neu[0] || old[6] != neu[6] || old[7] != neu[7])
         rebuildBar(animated = structural && lastBarKey.isNotEmpty())
     }
@@ -1081,6 +1083,14 @@ class OverlayService : Service() {
                     }
                 }
                 SessionType.SINGLE -> { }
+            }
+            val pointsLocked = AppStore.pointsLocked.value
+            iconBtn(
+                if (pointsLocked) FlatIconView.Kind.LOCK_ON else FlatIconView.Kind.LOCK,
+                s(R.string.action_lock_points)
+            ) {
+                AppStore.setPointsLocked(!AppStore.pointsLocked.value)
+                rebuildBar(animated = false)
             }
             iconBtn(FlatIconView.Kind.SAVE, s(R.string.action_save)) { showSaveScheme() }
             iconBtn(FlatIconView.Kind.SCHEME, s(R.string.action_scheme)) { showUseScheme() }
@@ -1663,7 +1673,9 @@ class OverlayService : Service() {
             val longRun = Runnable {
                 longFired = true
                 wrap.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                showNodePopup(node)
+                if (PointLock.longPressOpensPopup(AppStore.pointsLocked.value)) {
+                    showNodePopup(node)
+                }
             }
             // Use DragShell-style: handle on the wrap via listener after making it the touch target
             wrap.setOnTouchListener { _, e ->
@@ -1720,9 +1732,11 @@ class OverlayService : Service() {
                         if (OverlayGeometry.exceededSlop(dx, dy, slop) || g?.rebased == true) {
                             if (!followed) mainHandler.removeCallbacks(longRun)
                             followed = true
-                            params.x = (g?.originX ?: ix) + dx.toInt()
-                            params.y = (g?.originY ?: iy) + dy.toInt()
-                            try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
+                            if (PointLock.dragUpdatesCoordinate(AppStore.pointsLocked.value)) {
+                                params.x = (g?.originX ?: ix) + dx.toInt()
+                                params.y = (g?.originY ?: iy) + dy.toInt()
+                                try { windowManager.updateViewLayout(wrap, params) } catch (_: Exception) {}
+                            }
                         }
                         true
                     }
@@ -1733,7 +1747,7 @@ class OverlayService : Service() {
                         val dy = e.rawY - (g?.rawY ?: ty)
                         val shouldCommit = OverlayGeometry.exceededSlop(dx, dy, commitSlop) || g?.rebased == true
                         val liveNode = AppStore.nodes.value.find { it.id == node.id } ?: node
-                        if (shouldCommit) {
+                        if (shouldCommit && PointLock.dragUpdatesCoordinate(AppStore.pointsLocked.value)) {
                             // Prefer DOWN screen position + finger delta, not
                             // params + a possibly stale layoutOffset, and not
                             // a getLocationOnScreen taken after updateViewLayout.
@@ -1762,7 +1776,14 @@ class OverlayService : Service() {
                                 liveNode.x, liveNode.y, sw, sh
                             )
                             if (accept) {
-                                AppStore.moveNode(liveNode.id, saved.first, saved.second)
+                                val (nx, ny) = PointLock.coordinateAfterDrag(
+                                    AppStore.pointsLocked.value,
+                                    liveNode.x, liveNode.y,
+                                    saved.first, saved.second
+                                )
+                                if (nx != liveNode.x || ny != liveNode.y) {
+                                    AppStore.moveNode(liveNode.id, nx, ny)
+                                }
                             } else if ((g == null || !g.rebased) && (params.x != ix || params.y != iy)) {
                                 params.x = ix
                                 params.y = iy
