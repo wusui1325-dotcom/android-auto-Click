@@ -158,6 +158,10 @@ object RootClickBackend {
     }
 
     fun click(x: Float, y: Float, durationMs: Long, onDone: (Boolean) -> Unit) {
+        if (!RootProtocol.coordsUsable(x, y)) {
+            main.post { onDone(false) }
+            return
+        }
         submit(durationMs, onDone) { state, fallback ->
             if (fallback) {
                 RootProtocol.tap(x, y, durationMs)
@@ -176,6 +180,10 @@ object RootClickBackend {
         durationMs: Long,
         onDone: (Boolean) -> Unit
     ) {
+        if (!RootProtocol.coordsUsable(x1, y1, x2, y2)) {
+            main.post { onDone(false) }
+            return
+        }
         submit(durationMs, onDone) { state, fallback ->
             if (fallback) {
                 RootProtocol.swipe(x1, y1, x2, y2, durationMs)
@@ -221,22 +229,23 @@ object RootClickBackend {
     ) {
         val gen = generation.get()
         io.execute {
-            if (gen != generation.get()) {
-                main.post { onDone(false) }
-                return@execute
-            }
             val timeout = durationMs.coerceAtLeast(1L) + IO_TIMEOUT_PAD_MS
-            val ok = synchronized(sessionLock) {
-                performLocked(timeout, encode)
+            val ok = try {
+                if (gen != generation.get()) {
+                    false
+                } else {
+                    val result = synchronized(sessionLock) {
+                        performLocked(timeout, encode)
+                    }
+                    gen == generation.get() && result
+                }
+            } catch (_: Exception) {
+                false
             }
-            if (gen != generation.get()) {
-                main.post { onDone(false) }
-                return@execute
-            }
-            if (!ok && _status.value == RootStatus.AUTHORIZED && !isReady()) {
+            if (gen == generation.get() && !ok && _status.value == RootStatus.AUTHORIZED && !isReady()) {
                 _status.value = if (findSu() != null) RootStatus.NEED_GRANT else RootStatus.NOT_DETECTED
             }
-            main.post { onDone(ok) }
+            main.post { onDone(if (gen == generation.get()) ok else false) }
         }
     }
 
@@ -596,7 +605,7 @@ object RootClickBackend {
                 while (System.currentTimeMillis() < deadline) {
                     val remain = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
                     val line = readLineTimeout(remain) ?: return null
-                    if (RootProtocol.isOk(line) || line.startsWith("ERR")) return line
+                    if (RootProtocol.isTerminal(line)) return line
                 }
                 null
             } catch (_: Exception) {

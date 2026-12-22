@@ -41,16 +41,10 @@ object ClickEngine {
     val status: StateFlow<EngineStatus> = _status.asStateFlow()
 
     private var generation = 0
-    private var cycleIndex = 0
-    private var playIndex = 0 // index in flattened play list
+    private var cursor = PlaybackPlan.PlaybackCursor()
     private var startElapsed = 0L
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
-
-    private data class PlayItem(
-        val node: TouchNode,
-        val end: TouchNode? = null // for drag
-    )
 
     private fun useRootBackend(): Boolean =
         AppStore.clickBackend.value == ClickBackend.ROOT
@@ -74,16 +68,16 @@ object ClickEngine {
             setError(msg(R.string.err_root_denied))
             return false
         }
-        val items = buildPlayList()
+        val items = PlaybackPlan.build(AppStore.orderedNodes())
         if (items.isEmpty()) {
             setError(msg(R.string.err_no_points))
             return false
         }
         generation++
         val gen = generation
-        cycleIndex = 0
-        playIndex = 0
+        cursor = PlaybackPlan.PlaybackCursor()
         consecutiveFails = 0
+        AppStore.setDeleteMode(false)
         startElapsed = SystemClock.elapsedRealtime()
         dispatcher.reset()
         RootClickBackend.resetQueue()
@@ -177,32 +171,16 @@ object ClickEngine {
     fun onAccessibilityClick(x: Float, y: Float) {
         if (!_status.value.recording) return
         val now = SystemClock.elapsedRealtime()
-        val gap = if (AppStore.nodes.value.isEmpty()) 0L
-        else (now - lastRecordStamp).coerceAtLeast(0).coerceAtMost(60_000)
+        val gap = RecordGap.between(
+            hasPrevious = AppStore.nodes.value.isNotEmpty(),
+            nowMs = now,
+            lastStampMs = lastRecordStamp
+        )
         lastRecordStamp = now
         AppStore.appendRecordedClick(x, y, gap)
     }
 
     // ── Playback ───────────────────────────────────────────────
-
-    private fun buildPlayList(): List<PlayItem> {
-        val ordered = AppStore.orderedNodes()
-        val out = mutableListOf<PlayItem>()
-        val seenGroups = mutableSetOf<String>()
-        for (n in ordered) {
-            when (n.kind) {
-                NodeKind.CLICK -> out += PlayItem(n)
-                NodeKind.DRAG_START -> {
-                    val gid = n.groupId ?: continue
-                    if (!seenGroups.add(gid)) continue
-                    val end = ordered.find { it.groupId == gid && it.kind == NodeKind.DRAG_END }
-                    out += PlayItem(n, end)
-                }
-                NodeKind.DRAG_END -> { /* paired with start */ }
-            }
-        }
-        return out
-    }
 
     private fun tick(gen: Int) {
         if (gen != generation || !_status.value.running) return
@@ -215,59 +193,52 @@ object ClickEngine {
             setError(msg(R.string.err_a11y_disconnected)); stop(); return
         }
         val params = AppStore.params.value
-        if (params.stopAfterMs > 0) {
-            val elapsed = SystemClock.elapsedRealtime() - startElapsed
-            if (elapsed >= params.stopAfterMs) {
-                stop(); return
-            }
-        }
-        val items = buildPlayList()
-        if (items.isEmpty()) {
+        val elapsed = SystemClock.elapsedRealtime() - startElapsed
+        if (RunTiming.deadlineReached(params.stopAfterMs, elapsed)) {
             stop(); return
         }
-        if (playIndex >= items.size) {
-            cycleIndex++
-            if (params.cycleCount > 0 && cycleIndex >= params.cycleCount) {
+        val items = PlaybackPlan.build(AppStore.orderedNodes())
+        val (nextCursor, decision) = PlaybackPlan.advance(cursor, items, params.cycleCount)
+        when (decision) {
+            PlaybackPlan.Decision.StopEmpty,
+            PlaybackPlan.Decision.StopDone -> {
                 stop(); return
             }
-            playIndex = 0
-        }
-        val item = items[playIndex]
-        playIndex++
-        // After last play item, next-cycle wait = last ordered touch node's intervalToNextMs
-        val wrapping = playIndex >= items.size
-        val isFinalAction = wrapping && params.cycleCount > 0 && (cycleIndex + 1) >= params.cycleCount
-        val gapAfter = if (wrapping) {
-            AppStore.orderedNodes().lastOrNull()?.intervalToNextMs ?: item.node.intervalToNextMs
-        } else {
-            item.node.intervalToNextMs
-        }
-        _status.update {
-            it.copy(
-                currentOrder = item.node.order,
-                cycleIndex = cycleIndex,
-                message = msg(R.string.status_cycle_order, cycleIndex + 1, item.node.order)
-            )
-        }
-
-        when {
-            item.node.kind == NodeKind.DRAG_START && item.end != null -> {
-                val (x1, y1) = jitter(item.node.x, item.node.y, params)
-                val (x2, y2) = jitter(item.end.x, item.end.y, params)
-                injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
-                    if (gen != generation) return@injectSwipe
-                    if (!applyOutcome(outcome, bump = true)) return@injectSwipe
-                    if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+            is PlaybackPlan.Decision.Run -> {
+                cursor = nextCursor
+                val item = decision.item
+                _status.update {
+                    it.copy(
+                        currentOrder = item.node.order,
+                        cycleIndex = decision.cycleIndex,
+                        message = msg(R.string.status_cycle_order, decision.cycleIndex + 1, item.node.order)
+                    )
+                }
+                when (item.action) {
+                    PlaybackPlan.Action.SWIPE -> {
+                        val end = item.end
+                        if (end == null) {
+                            finishStep(gen, decision)
+                        } else {
+                            val (x1, y1) = jitter(item.node.x, item.node.y, params)
+                            val (x2, y2) = jitter(end.x, end.y, params)
+                            injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
+                                if (gen != generation) return@injectSwipe
+                                if (!applyOutcome(outcome, bump = true)) return@injectSwipe
+                                finishStep(gen, decision)
+                            }
+                        }
+                    }
+                    PlaybackPlan.Action.SKIP -> finishStep(gen, decision)
+                    PlaybackPlan.Action.CLICKS -> runClicks(gen, item.node, params, 0, decision)
                 }
             }
-            item.node.kind == NodeKind.DRAG_START -> {
-                // Unpaired start (missing END): skip, do not play it as a tap.
-                if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
-            }
-            else -> {
-                runClicks(gen, item.node, params, 0, gapAfter, isFinalAction)
-            }
         }
+    }
+
+    private fun finishStep(gen: Int, decision: PlaybackPlan.Decision.Run) {
+        if (gen != generation || !_status.value.running) return
+        if (decision.stopWhenDone) stop() else scheduleAfter(gen, decision.gapAfterMs)
     }
 
     private fun runClicks(
@@ -275,12 +246,15 @@ object ClickEngine {
         node: TouchNode,
         params: GlobalParams,
         done: Int,
-        gapAfter: Long,
-        stopWhenDone: Boolean
+        decision: PlaybackPlan.Decision.Run
     ) {
         if (gen != generation || !_status.value.running) return
+        val elapsed = SystemClock.elapsedRealtime() - startElapsed
+        if (RunTiming.deadlineReached(AppStore.params.value.stopAfterMs, elapsed)) {
+            stop(); return
+        }
         if (done >= node.clickCount.coerceAtLeast(1)) {
-            if (stopWhenDone) stop() else scheduleAfter(gen, gapAfter)
+            finishStep(gen, decision)
             return
         }
         val (x, y) = jitter(node.x, node.y, params)
@@ -288,8 +262,8 @@ object ClickEngine {
             if (gen != generation) return@injectClick
             if (!applyOutcome(outcome, bump = true)) return@injectClick
             // No extra delay: injectors are strictly serial.
-            // Next tap / interval waits only for completion + gapAfter.
-            runClicks(gen, node, params, done + 1, gapAfter, stopWhenDone)
+            // Next tap / interval waits only for completion + the step gap.
+            runClicks(gen, node, params, done + 1, decision)
         }
     }
 
@@ -332,11 +306,32 @@ object ClickEngine {
 
     private fun scheduleAfter(gen: Int, gap: Long) {
         if (gen != generation || !_status.value.running) return
-        val wait = gap.coerceAtLeast(0)
-        // Always post onto the main Looper (never recurse synchronously into tick)
-        // so 0ms gaps cannot stack-overflow or starve touch events for the Stop button.
-        if (wait == 0L) main.post { tick(gen) }
-        else main.postDelayed({ tick(gen) }, wait)
+        val elapsed = SystemClock.elapsedRealtime() - startElapsed
+        when (val plan = RunTiming.planGap(AppStore.params.value.stopAfterMs, elapsed, gap)) {
+            RunTiming.GapPlan.StopNow -> stop()
+            is RunTiming.GapPlan.StopAfter -> postEngine(gen, plan.waitMs) { stop() }
+            is RunTiming.GapPlan.Continue -> postEngine(gen, plan.waitMs) { tick(gen) }
+        }
+    }
+
+    /**
+     * Always hop through the main looper so a 0ms gap cannot recurse into [tick].
+     * Long waits are sliced so a single [Handler.postDelayed] delay cannot overflow.
+     */
+    private fun postEngine(gen: Int, waitMs: Long, block: () -> Unit) {
+        if (gen != generation || !_status.value.running) return
+        if (waitMs <= 0L) {
+            main.post {
+                if (gen == generation && _status.value.running) block()
+            }
+            return
+        }
+        val slice = minOf(waitMs, 60_000L)
+        main.postDelayed({
+            if (gen != generation || !_status.value.running) return@postDelayed
+            val rest = waitMs - slice
+            if (rest > 0L) postEngine(gen, rest, block) else block()
+        }, slice)
     }
 
     private fun bumpAction() {

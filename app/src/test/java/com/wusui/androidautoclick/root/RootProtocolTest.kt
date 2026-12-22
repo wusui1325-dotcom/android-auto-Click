@@ -46,6 +46,27 @@ class RootProtocolTest {
     }
 
     @Test
+    fun nonFiniteAndHugeCoordinatesDoNotThrow() {
+        assertFalse(RootProtocol.coordsUsable(1f, Float.NaN))
+        assertTrue(RootProtocol.coordsUsable(1f, 2f))
+        assertEquals(0, RootProtocol.roundCoord(Float.NaN))
+        assertEquals(0, RootProtocol.roundCoord(Float.POSITIVE_INFINITY))
+        assertEquals(1_000_000, RootProtocol.roundCoord(1e20f))
+        assertEquals(-1_000_000, RootProtocol.roundCoord(-1e20f))
+        assertEquals("TAP 0 0 16", RootProtocol.tap(Float.NaN, Float.NaN, 16))
+    }
+
+    @Test
+    fun errorWordIsNotAProtocolError() {
+        assertFalse(RootProtocol.isErr("ERROR: su"))
+        assertFalse(RootProtocol.isTerminal("ERROR: su"))
+        assertTrue(RootProtocol.isErr("ERR uinput"))
+        assertTrue(RootProtocol.isErr("  ERR"))
+        assertTrue(RootProtocol.isTerminal("OK evdev"))
+        assertFalse(RootProtocol.isTerminal("ready"))
+    }
+
+    @Test
     fun parsesOk() {
         assertTrue(RootProtocol.isOk("OK"))
         assertTrue(RootProtocol.isOk("OK\n"))

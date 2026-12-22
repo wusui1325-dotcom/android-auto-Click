@@ -19,8 +19,16 @@ object RootProtocol {
     fun config(nativeWidth: Int, nativeHeight: Int, rotation: Int = 0): String =
         "CONFIG ${nativeWidth.coerceAtLeast(1)} ${nativeHeight.coerceAtLeast(1)} ${normalizeRotation(rotation)}"
 
+    fun coordsUsable(vararg values: Float): Boolean = values.all { it.isFinite() }
+
+    /** Finite coordinates only. Non-finite input becomes 0 so formatting cannot throw. */
+    fun roundCoord(v: Float): Int {
+        if (!v.isFinite()) return 0
+        return v.coerceIn(-1_000_000f, 1_000_000f).roundToInt()
+    }
+
     fun tap(x: Float, y: Float, durationMs: Long): String =
-        "TAP ${x.roundToInt()} ${y.roundToInt()} ${durationMs.coerceIn(1L, 60_000L)}"
+        "TAP ${roundCoord(x)} ${roundCoord(y)} ${durationMs.coerceIn(1L, 60_000L)}"
 
     fun swipe(
         x1: Float,
@@ -29,7 +37,7 @@ object RootProtocol {
         y2: Float,
         durationMs: Long
     ): String =
-        "SWIPE ${x1.roundToInt()} ${y1.roundToInt()} ${x2.roundToInt()} ${y2.roundToInt()} ${durationMs.coerceIn(1L, 60_000L)}"
+        "SWIPE ${roundCoord(x1)} ${roundCoord(y1)} ${roundCoord(x2)} ${roundCoord(y2)} ${durationMs.coerceIn(1L, 60_000L)}"
 
     const val PING = "PING"
     const val QUIT = "QUIT"
@@ -59,4 +67,13 @@ object RootProtocol {
         val t = reply.trim()
         return t == "OK" || t.startsWith("OK ")
     }
+
+    /** "ERROR …" is not a protocol error. Only the helper's "ERR" token is. */
+    fun isErr(reply: String?): Boolean {
+        if (reply == null) return false
+        val t = reply.trim()
+        return t == "ERR" || t.startsWith("ERR ")
+    }
+
+    fun isTerminal(reply: String?): Boolean = isOk(reply) || isErr(reply)
 }

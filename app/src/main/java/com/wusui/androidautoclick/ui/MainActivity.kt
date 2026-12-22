@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -94,6 +95,9 @@ private fun HomeScreen() {
     var overlay by remember { mutableStateOf(PermissionHelper.canDrawOverlay(context)) }
     var pickType by remember { mutableStateOf(false) }
     val overlayRunning by OverlayService.runningFlow.collectAsState()
+    val sessionOpen by AppStore.sessionOpen.collectAsState()
+    val sessionType by AppStore.sessionType.collectAsState()
+    val sessionNodes by AppStore.nodes.collectAsState()
     val barVertical by AppStore.barVertical.collectAsState()
     val barSize by AppStore.barSize.collectAsState()
     val language by AppStore.language.collectAsState()
@@ -266,6 +270,25 @@ private fun HomeScreen() {
         Spacer(Modifier.height(16.dp))
 
         SectionLabel(stringResource(R.string.section_start))
+        val arm: (() -> Unit) -> Unit = arm@{ block ->
+            if (!ready) {
+                when {
+                    !overlay -> PermissionHelper.openOverlaySettings(context)
+                    clickBackend == ClickBackend.ACCESSIBILITY && !a11y ->
+                        PermissionHelper.openAccessibilitySettings(context)
+                    clickBackend == ClickBackend.ROOT && rootStatus != RootStatus.AUTHORIZED && !rootBusy ->
+                        RootClickBackend.requestAccess(context)
+                }
+                return@arm
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            block()
+        }
         SettingsCard {
             if (overlayRunning) {
                 SettingsRow(
@@ -279,31 +302,37 @@ private fun HomeScreen() {
                         )
                     }
                 )
+            } else if (sessionOpen) {
+                SettingsRow(
+                    title = stringResource(R.string.resume_session),
+                    subtitle = stringResource(
+                        R.string.resume_session_sub,
+                        stringResource(sessionType.labelRes()),
+                        sessionNodes.size
+                    ),
+                    trailing = stringResource(R.string.start),
+                    showArrow = true,
+                    onClick = {
+                        arm {
+                            pickType = false
+                            startOverlay(context, type = null)
+                        }
+                    }
+                )
+                SettingsRow(
+                    title = stringResource(R.string.new_session),
+                    subtitle = startSubtitle,
+                    trailing = stringResource(R.string.start),
+                    showArrow = true,
+                    onClick = { arm { pickType = true } }
+                )
             } else {
                 SettingsRow(
                     title = stringResource(R.string.start_autoc_title),
                     subtitle = startSubtitle,
                     trailing = stringResource(R.string.start),
                     showArrow = true,
-                    onClick = {
-                        if (!ready) {
-                            when {
-                                !overlay -> PermissionHelper.openOverlaySettings(context)
-                                clickBackend == ClickBackend.ACCESSIBILITY && !a11y ->
-                                    PermissionHelper.openAccessibilitySettings(context)
-                                clickBackend == ClickBackend.ROOT && rootStatus != RootStatus.AUTHORIZED && !rootBusy ->
-                                    RootClickBackend.requestAccess(context)
-                            }
-                            return@SettingsRow
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                            != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        pickType = true
-                    }
+                    onClick = { arm { pickType = true } }
                 )
             }
         }
@@ -326,9 +355,7 @@ private fun HomeScreen() {
                         showArrow = true,
                         onClick = {
                             pickType = false
-                            val i = Intent(context, OverlayService::class.java)
-                                .putExtra(OverlayService.EXTRA_TYPE, type.name)
-                            ContextCompat.startForegroundService(context, i)
+                            startOverlay(context, type)
                         }
                     )
                 }
@@ -361,5 +388,19 @@ private fun HomeScreen() {
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+private fun startOverlay(context: Context, type: SessionType?) {
+    val intent = Intent(context, OverlayService::class.java)
+    if (type != null) intent.putExtra(OverlayService.EXTRA_TYPE, type.name)
+    try {
+        ContextCompat.startForegroundService(context, intent)
+    } catch (_: Exception) {
+        Toast.makeText(
+            context,
+            context.getString(R.string.toast_overlay_start_fail),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }

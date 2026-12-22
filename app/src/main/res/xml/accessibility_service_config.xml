@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- notificationTimeout must stay 0. A positive value coalesces clicks and drops recorded steps. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeViewClicked|typeViewLongClicked"
     android:accessibilityFeedbackType="feedbackGeneric"
@@ -6,5 +7,5 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_service_description"
-    android:notificationTimeout="100"
+    android:notificationTimeout="0"
     android:settingsActivity="com.wusui.androidautoclick.ui.MainActivity" />

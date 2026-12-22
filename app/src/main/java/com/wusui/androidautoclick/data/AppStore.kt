@@ -1,10 +1,12 @@
 package com.wusui.androidautoclick.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import com.wusui.androidautoclick.engine.ClickBackend
 import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
+import com.wusui.androidautoclick.engine.PlaybackPlan
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
@@ -13,8 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.UUID
 
 /**
@@ -23,6 +23,7 @@ import java.util.UUID
 object AppStore {
 
     private const val PREF = "autoclick_v3"
+    private const val KEY_LIVE = "liveSession"
     private var prefs: SharedPreferences? = null
     var appContext: Context? = null
         private set
@@ -62,6 +63,7 @@ object AppStore {
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         loadSchemes()
         loadParams()
+        loadLiveSession()
         _barVertical.value = prefs?.getBoolean("barVertical", false) ?: false
         _barSize.value = (prefs?.getInt("barSize", 1) ?: 1).coerceIn(0, 2)
         val savedLang = prefs?.getString("appLanguage", null)
@@ -123,16 +125,18 @@ object AppStore {
                 _nodes.value = emptyList()
             }
         }
+        persistLiveSession(durable = true)
     }
 
     fun endSession() {
         _sessionOpen.value = false
         _deleteMode.value = false
         _nodes.value = emptyList()
+        persistLiveSession(durable = true)
     }
 
     fun setParams(p: GlobalParams) {
-        _params.value = p
+        _params.value = p.sanitized()
         persistParams()
     }
 
@@ -152,26 +156,30 @@ object AppStore {
         )
         _nodes.update { it + node }
         renumber()
+        persistLiveSession()
         return node
     }
 
     fun addDragGroup(x1: Float, y1: Float, x2: Float, y2: Float) {
         val gid = UUID.randomUUID().toString()
         val base = (_nodes.value.maxOfOrNull { it.order } ?: 0)
+        val gap = PlaybackPlan.DEFAULT_DRAG_START_GAP
         val start = TouchNode(
             order = base + 1, x = x1, y = y1,
-            kind = NodeKind.DRAG_START, groupId = gid, intervalToNextMs = 300, clickCount = 1
+            kind = NodeKind.DRAG_START, groupId = gid, intervalToNextMs = gap, clickCount = 1
         )
         val end = TouchNode(
             order = base + 2, x = x2, y = y2,
-            kind = NodeKind.DRAG_END, groupId = gid, intervalToNextMs = 200, clickCount = 1
+            kind = NodeKind.DRAG_END, groupId = gid, intervalToNextMs = gap, clickCount = 1
         )
         _nodes.update { it + start + end }
         renumber()
+        persistLiveSession()
     }
 
     fun updateNode(id: String, transform: (TouchNode) -> TouchNode) {
         _nodes.update { list -> list.map { if (it.id == id) transform(it) else it } }
+        persistLiveSession()
     }
 
     fun moveNode(id: String, x: Float, y: Float) {
@@ -186,27 +194,50 @@ object AppStore {
         }
         renumber()
         _deleteMode.value = false
+        persistLiveSession()
     }
 
     fun clearNodes() {
         _nodes.value = emptyList()
+        persistLiveSession()
+    }
+
+    /**
+     * Writes the wait after [id] (and its drag partner, if any) plus this
+     * marker's own tap length and repeat count.
+     */
+    fun setNodeTiming(id: String, intervalMs: Long, tapDurationMs: Long, clickCount: Int) {
+        _nodes.update { list ->
+            val withGap = PlaybackPlan.writeInterval(list, id, intervalMs)
+            withGap.map { n ->
+                if (n.id == id) {
+                    n.copy(
+                        tapDurationMs = tapDurationMs.coerceAtLeast(1L),
+                        clickCount = clickCount.coerceAtLeast(1)
+                    )
+                } else {
+                    n
+                }
+            }
+        }
+        persistLiveSession()
     }
 
     fun appendRecordedClick(x: Float, y: Float, gapMs: Long) {
-        val next = (_nodes.value.maxOfOrNull { it.order } ?: 0) + 1
-        // Apply gap to previous node's interval if present
-        if (_nodes.value.isNotEmpty()) {
-            val last = _nodes.value.last()
-            _nodes.update { list ->
-                val tap = _params.value.tapDurationMs.coerceAtLeast(1)
-                list.dropLast(1) + last.copy(intervalToNextMs = gapMs.coerceAtLeast(0)) +
-                    TouchNode(order = next, x = x, y = y, tapDurationMs = tap)
+        val tap = _params.value.tapDurationMs.coerceAtLeast(1)
+        val gap = gapMs.coerceAtLeast(0)
+        _nodes.update { list ->
+            val base = if (list.isEmpty()) {
+                list
+            } else {
+                val anchor = PlaybackPlan.trailingGapAnchorId(list)
+                if (anchor == null) list else PlaybackPlan.writeInterval(list, anchor, gap)
             }
-        } else {
-            val tap = _params.value.tapDurationMs.coerceAtLeast(1)
-            _nodes.update { it + TouchNode(order = next, x = x, y = y, tapDurationMs = tap) }
+            val next = (base.maxOfOrNull { it.order } ?: 0) + 1
+            base + TouchNode(order = next, x = x, y = y, tapDurationMs = tap)
         }
         renumber()
+        persistLiveSession()
     }
 
     private fun renumber() {
@@ -241,6 +272,7 @@ object AppStore {
         _sessionOpen.value = true
         _deleteMode.value = false
         persistParams()
+        persistLiveSession(durable = true)
         return true
     }
 
@@ -270,7 +302,7 @@ object AppStore {
             jitter = p.getBoolean("jitter", false),
             tapDurationMs = p.getLong("tapDur", 16),
             swipeDurationMs = p.getLong("swipeDur", 280)
-        )
+        ).sanitized()
     }
 
     private fun persistParams() {
@@ -285,83 +317,35 @@ object AppStore {
     }
 
     private fun loadSchemes() {
-        val raw = prefs?.getString("schemes", null) ?: return
-        try {
-            val arr = JSONArray(raw)
-            val map = linkedMapOf<String, Scheme>()
-            for (i in 0 until arr.length()) {
-                parseScheme(arr.getJSONObject(i))?.let { map[it.name] = it }
-            }
-            _schemes.value = map
-        } catch (_: Exception) {
-        }
+        _schemes.value = SchemeJson.decodeSchemes(prefs?.getString("schemes", null))
     }
 
     private fun persistSchemes() {
-        val arr = JSONArray()
-        _schemes.value.values.forEach { arr.put(schemeToJson(it)) }
-        prefs?.edit()?.putString("schemes", arr.toString())?.apply()
+        prefs?.edit()?.putString("schemes", SchemeJson.encodeSchemes(_schemes.value.values))?.apply()
     }
 
-    private fun schemeToJson(s: Scheme): JSONObject = JSONObject().apply {
-        put("name", s.name)
-        put("type", s.type.name)
-        put("cycleCount", s.params.cycleCount)
-        put("stopAfter", s.params.stopAfterMs)
-        put("jitter", s.params.jitter)
-        put("tapDur", s.params.tapDurationMs)
-        put("swipeDur", s.params.swipeDurationMs)
-        val nodes = JSONArray()
-        s.nodes.forEach { n ->
-            nodes.put(JSONObject().apply {
-                put("order", n.order)
-                put("x", n.x.toDouble())
-                put("y", n.y.toDouble())
-                put("interval", n.intervalToNextMs)
-                put("clicks", n.clickCount)
-                put("tapDur", n.tapDurationMs)
-                put("kind", n.kind.name)
-                put("groupId", n.groupId ?: JSONObject.NULL)
-            })
-        }
-        put("nodes", nodes)
+    private fun loadLiveSession() {
+        val session = SchemeJson.decodeLive(prefs?.getString(KEY_LIVE, null)) ?: return
+        if (!session.open) return
+        _type.value = session.type
+        _nodes.value = session.nodes
+        _sessionOpen.value = true
     }
 
-    private fun parseScheme(o: JSONObject): Scheme? {
-        val name = o.optString("name").ifBlank { return null }
-        val type = try {
-            SessionType.valueOf(o.optString("type", "MULTI"))
-        } catch (_: Exception) {
-            SessionType.MULTI
-        }
-        val params = GlobalParams(
-            cycleCount = o.optInt("cycleCount", -1),
-            stopAfterMs = o.optLong("stopAfter", 0),
-            jitter = o.optBoolean("jitter", false),
-            tapDurationMs = o.optLong("tapDur", 16),
-            swipeDurationMs = o.optLong("swipeDur", 280)
+    /**
+     * [durable] waits for the write. Use it when opening, closing, or loading a
+     * session so a quick process kill cannot resurrect a closed bar or drop a
+     * brand-new one. Point drags and recorded clicks stay asynchronous so they
+     * do not stall the gesture or stretch the measured gap.
+     */
+    @SuppressLint("ApplySharedPref")
+    private fun persistLiveSession(durable: Boolean = false) {
+        val session = SchemeJson.LiveSession(
+            open = _sessionOpen.value,
+            type = _type.value,
+            nodes = _nodes.value
         )
-        val arr = o.optJSONArray("nodes") ?: JSONArray()
-        val nodes = mutableListOf<TouchNode>()
-        for (i in 0 until arr.length()) {
-            val n = arr.getJSONObject(i)
-            val gid = if (n.isNull("groupId")) null else n.optString("groupId").ifBlank { null }
-            val kind = try {
-                NodeKind.valueOf(n.optString("kind", "CLICK"))
-            } catch (_: Exception) {
-                NodeKind.CLICK
-            }
-            nodes += TouchNode(
-                order = n.optInt("order", i + 1),
-                x = n.optDouble("x", 0.0).toFloat(),
-                y = n.optDouble("y", 0.0).toFloat(),
-                intervalToNextMs = n.optLong("interval", 200),
-                clickCount = n.optInt("clicks", 1).coerceAtLeast(1),
-                tapDurationMs = n.optLong("tapDur", 16).coerceAtLeast(1),
-                kind = kind,
-                groupId = gid
-            )
-        }
-        return Scheme(name, type, nodes, params)
+        val editor = prefs?.edit()?.putString(KEY_LIVE, SchemeJson.encodeLive(session)) ?: return
+        if (durable) editor.commit() else editor.apply()
     }
 }
