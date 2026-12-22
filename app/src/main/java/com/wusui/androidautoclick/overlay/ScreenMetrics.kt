@@ -26,6 +26,17 @@ object ScreenMetrics {
         return OverlayGeometry.preferLiveSize(live.first, live.second, fallback.first, fallback.second)
     }
 
+    /**
+     * Frame used to clamp a 1px point nudge. Prefer [Display.getRealSize]
+     * when it agrees in orientation with the context Configuration; otherwise
+     * use the configuration pixel size.
+     */
+    fun nudgeFrameSize(context: Context): Pair<Int, Int> {
+        val live = liveDisplaySize(context)
+        val dm = context.resources.displayMetrics
+        return PointNudge.frameSize(live.first, live.second, dm.widthPixels, dm.heightPixels)
+    }
+
     fun screenSize(context: Context): ScreenSize {
         val (w, h) = realSize(context)
         return ScreenSize(w, h)

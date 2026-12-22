@@ -80,6 +80,15 @@
     <string name="node_rhythm_hint">实际节奏≈按下时长+此间隔；手势必须串行，1ms 做不到「每毫秒一点」</string>
     <string name="node_tap_duration">点击时长(ms,≥1)</string>
     <string name="node_click_count">单次点击次数</string>
+    <string name="nudge_hint">微调位置（每次 1 像素）</string>
+    <string name="nudge_left">左</string>
+    <string name="nudge_right">右</string>
+    <string name="nudge_up">上</string>
+    <string name="nudge_down">下</string>
+    <string name="nudge_left_desc">向左移动 1 像素</string>
+    <string name="nudge_right_desc">向右移动 1 像素</string>
+    <string name="nudge_up_desc">向上移动 1 像素</string>
+    <string name="nudge_down_desc">向下移动 1 像素</string>
     <string name="apply">应用</string>
     <string name="toast_node_updated">已更新点 %1$d</string>
 
