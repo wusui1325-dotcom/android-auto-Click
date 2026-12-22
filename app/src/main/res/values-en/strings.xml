@@ -141,6 +141,7 @@
     <string name="a11y_on_root_mode">On (needed to record; playback can use root)</string>
     <string name="a11y_off_root_mode">Playback can use root; enable Accessibility to record</string>
     <string name="toast_points_offscreen">%1$d touch point(s) are outside the current screen (points are not remapped after rotation)</string>
+    <string name="err_point_offscreen">Point %1$d is outside the current screen</string>
     <string name="err_need_root">Root is not authorized, so root-mode clicking cannot start</string>
     <string name="err_root_missing">Root (su) was not detected</string>
     <string name="err_root_denied">Root authorization was denied</string>

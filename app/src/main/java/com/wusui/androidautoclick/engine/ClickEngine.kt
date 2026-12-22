@@ -7,6 +7,7 @@ import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.ScreenMetrics
+import com.wusui.androidautoclick.overlay.ScreenSize
 import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.root.RootStatus
 import com.wusui.androidautoclick.service.ClickAccessibilityService
@@ -77,6 +78,11 @@ object ClickEngine {
         val items = buildPlayList()
         if (items.isEmpty()) {
             setError(msg(R.string.err_no_points))
+            return false
+        }
+        val outsideAtStart = firstOutsidePointIndex()
+        if (outsideAtStart != null) {
+            setError(msg(R.string.err_point_offscreen, outsideAtStart))
             return false
         }
         generation++
@@ -233,6 +239,12 @@ object ClickEngine {
             playIndex = 0
         }
         val item = items[playIndex]
+        val outsideNow = firstOutsideIndexForItem(item)
+        if (outsideNow != null) {
+            setError(msg(R.string.err_point_offscreen, outsideNow))
+            stop()
+            return
+        }
         playIndex++
         // After last play item, next-cycle wait = last ordered touch node's intervalToNextMs
         val wrapping = playIndex >= items.size
@@ -374,6 +386,37 @@ object ClickEngine {
                 stop()
                 false
             }
+        }
+    }
+
+    /**
+     * 1-based order of the first stored point outside the current frame,
+     * or null if every point is inside or the frame cannot be read.
+     */
+    private fun firstOutsidePointIndex(): Int? {
+        val screen = currentFrameOrNull() ?: return null
+        for (node in AppStore.orderedNodes()) {
+            if (!screen.containsPoint(node.x, node.y)) return node.order
+        }
+        return null
+    }
+
+    /** Next inject target: the click node, or either end of a drag pair. */
+    private fun firstOutsideIndexForItem(item: PlayItem): Int? {
+        val screen = currentFrameOrNull() ?: return null
+        if (!screen.containsPoint(item.node.x, item.node.y)) return item.node.order
+        val end = item.end
+        if (end != null && !screen.containsPoint(end.x, end.y)) return end.order
+        return null
+    }
+
+    private fun currentFrameOrNull(): ScreenSize? {
+        val ctx = AppStore.appContext ?: return null
+        return try {
+            val frame = ScreenMetrics.currentFrame(ctx)
+            if (frame.width > 0 && frame.height > 0) frame else null
+        } catch (_: Exception) {
+            null
         }
     }
 

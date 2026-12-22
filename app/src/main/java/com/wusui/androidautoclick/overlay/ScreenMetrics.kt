@@ -31,6 +31,18 @@ object ScreenMetrics {
         return ScreenSize(w, h)
     }
 
+    /**
+     * Frame used to decide whether a stored point is on-screen.
+     * Reads [Display.getRealSize] the same way the overlay does, and the
+     * configuration pixel size. If those disagree in orientation, the
+     * configuration frame wins.
+     */
+    fun currentFrame(context: Context): ScreenSize {
+        val live = liveDisplaySize(context)
+        val config = configurationSize(context)
+        return OffscreenPoints.resolveFrame(live.first, live.second, config.first, config.second)
+    }
+
     /** Natural (ROTATION_0) pixel size for a stable uinput / digitizer ABS range. */
     fun nativeSize(context: Context): Pair<Int, Int> {
         val (w, h) = realSize(context)
@@ -94,6 +106,16 @@ object ScreenMetrics {
             @Suppress("DEPRECATION")
             display.getRealSize(point)
             point.x to point.y
+        } catch (_: Exception) {
+            0 to 0
+        }
+    }
+
+    /** Configuration pixel size from Resources (follows Configuration). */
+    private fun configurationSize(context: Context): Pair<Int, Int> {
+        return try {
+            val dm = context.resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
         } catch (_: Exception) {
             0 to 0
         }
