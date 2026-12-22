@@ -2153,21 +2153,19 @@ class OverlayService : Service() {
                     dismissPopup()
                 }
             })
-            if (AppStore.sessionType.value != SessionType.SINGLE) {
-                addView(TextView(this@OverlayService).apply {
-                    text = s(R.string.action_delete_node)
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.parseColor("#FF3B30"))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    minHeight = touchPx()
-                    setPadding(dp(8), dp(12), dp(8), dp(8))
-                    setOnClickListener {
-                        AppStore.removeNodeOrGroup(live.id)
-                        dismissPopup()
-                        rebuildBar()
-                    }
-                })
-            }
+            addView(TextView(this@OverlayService).apply {
+                text = s(R.string.action_delete_node)
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#FF3B30"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                minHeight = touchPx()
+                setPadding(dp(8), dp(12), dp(8), dp(8))
+                setOnClickListener {
+                    AppStore.removeNodeOrGroup(live.id)
+                    dismissPopup()
+                    rebuildBar()
+                }
+            })
         }
     }
 
