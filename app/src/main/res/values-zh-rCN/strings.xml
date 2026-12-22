@@ -59,6 +59,7 @@
     <string name="action_start">开始</string>
     <string name="action_stop">停止</string>
     <string name="action_add_point">加点</string>
+    <string name="action_undo_point">复原上一点</string>
     <string name="action_drag">拖拽</string>
     <string name="action_delete">删除</string>
     <string name="action_delete_pick">选删</string>

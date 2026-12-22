@@ -59,6 +59,7 @@
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
     <string name="action_add_point">Add</string>
+    <string name="action_undo_point">Undo point</string>
     <string name="action_drag">Drag</string>
     <string name="action_delete">Delete</string>
     <string name="action_delete_pick">Pick</string>

@@ -123,12 +123,14 @@ object AppStore {
                 _nodes.value = emptyList()
             }
         }
+        lastAddedPointUndo.clear()
     }
 
     fun endSession() {
         _sessionOpen.value = false
         _deleteMode.value = false
         _nodes.value = emptyList()
+        lastAddedPointUndo.clear()
     }
 
     fun setParams(p: GlobalParams) {
@@ -144,7 +146,12 @@ object AppStore {
         _deleteMode.value = on
     }
 
+    private val lastAddedPointUndo = LastAddedPointUndo()
+
+    fun canUndoLastAddedPoint(): Boolean = lastAddedPointUndo.canUndo
+
     fun addClickPoint(x: Float, y: Float): TouchNode {
+        lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
         val next = (_nodes.value.maxOfOrNull { it.order } ?: 0) + 1
         val node = TouchNode(
             order = next, x = x, y = y,
@@ -156,6 +163,7 @@ object AppStore {
     }
 
     fun addDragGroup(x1: Float, y1: Float, x2: Float, y2: Float) {
+        lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
         val gid = UUID.randomUUID().toString()
         val base = (_nodes.value.maxOfOrNull { it.order } ?: 0)
         val start = TouchNode(
@@ -168,6 +176,16 @@ object AppStore {
         )
         _nodes.update { it + start + end }
         renumber()
+    }
+
+    /**
+     * Restore the node list to the state before the most recent add.
+     * No-op when there is nothing to undo, the list is empty of adds, or [runActive] is true.
+     */
+    fun undoLastAddedPoint(runActive: Boolean): Boolean {
+        val restored = lastAddedPointUndo.undo(runActive) ?: return false
+        _nodes.value = restored
+        return true
     }
 
     fun updateNode(id: String, transform: (TouchNode) -> TouchNode) {
@@ -186,13 +204,16 @@ object AppStore {
         }
         renumber()
         _deleteMode.value = false
+        lastAddedPointUndo.clear()
     }
 
     fun clearNodes() {
         _nodes.value = emptyList()
+        lastAddedPointUndo.clear()
     }
 
     fun appendRecordedClick(x: Float, y: Float, gapMs: Long) {
+        lastAddedPointUndo.rememberBeforeAdd(_nodes.value)
         val next = (_nodes.value.maxOfOrNull { it.order } ?: 0) + 1
         // Apply gap to previous node's interval if present
         if (_nodes.value.isNotEmpty()) {
@@ -240,6 +261,7 @@ object AppStore {
         _params.value = s.params
         _sessionOpen.value = true
         _deleteMode.value = false
+        lastAddedPointUndo.clear()
         persistParams()
         return true
     }

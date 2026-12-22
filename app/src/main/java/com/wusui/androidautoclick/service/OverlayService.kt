@@ -514,12 +514,20 @@ class OverlayService : Service() {
             alpha = 0.96f
         }
 
-        fun iconBtn(kind: FlatIconView.Kind, label: String, danger: Boolean = false, onClick: () -> Unit) {
+        fun iconBtn(
+            kind: FlatIconView.Kind,
+            label: String,
+            danger: Boolean = false,
+            enabled: Boolean = true,
+            onClick: () -> Unit
+        ) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(sdp(8), sdp(4), sdp(8), sdp(4))
-                setOnClickListener { onClick() }
+                isEnabled = enabled
+                alpha = if (enabled) 1f else 0.4f
+                setOnClickListener { if (enabled) onClick() }
             }
             val iconSize = sdp(22)
             col.addView(FlatIconView(this).apply {
@@ -553,6 +561,13 @@ class OverlayService : Service() {
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
                     }
+                    iconBtn(
+                        FlatIconView.Kind.UNDO,
+                        s(R.string.action_undo_point),
+                        enabled = !st.running
+                    ) {
+                        AppStore.undoLastAddedPoint(runActive = ClickEngine.status.value.running)
+                    }
                     iconBtn(FlatIconView.Kind.DRAG, s(R.string.action_drag)) {
                         val (cw, ch) = screenSize()
                         AppStore.addDragGroup(cw * 0.35f, ch / 2f, cw * 0.65f, ch / 2f)
@@ -579,6 +594,13 @@ class OverlayService : Service() {
                     iconBtn(FlatIconView.Kind.PLUS, s(R.string.action_add_point)) {
                         val (cw, ch) = screenSize()
                         AppStore.addClickPoint(cw / 2f, ch / 2f)
+                    }
+                    iconBtn(
+                        FlatIconView.Kind.UNDO,
+                        s(R.string.action_undo_point),
+                        enabled = !st.running
+                    ) {
+                        AppStore.undoLastAddedPoint(runActive = ClickEngine.status.value.running)
                     }
                 }
                 SessionType.SINGLE -> { }
