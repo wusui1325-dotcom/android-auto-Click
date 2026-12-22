@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.i18n.LocaleHelper
+import com.wusui.androidautoclick.overlay.OffscreenPoints
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import com.wusui.androidautoclick.overlay.ScreenSize
 import com.wusui.androidautoclick.root.RootClickBackend
@@ -80,9 +81,9 @@ object ClickEngine {
             setError(msg(R.string.err_no_points))
             return false
         }
-        val outsideAtStart = firstOutsidePointIndex()
+        val outsideAtStart = firstOutsidePoint()
         if (outsideAtStart != null) {
-            setError(msg(R.string.err_point_offscreen, outsideAtStart))
+            setError(offscreenMessage(outsideAtStart))
             return false
         }
         generation++
@@ -239,9 +240,9 @@ object ClickEngine {
             playIndex = 0
         }
         val item = items[playIndex]
-        val outsideNow = firstOutsideIndexForItem(item)
+        val outsideNow = firstOutsideForItem(item)
         if (outsideNow != null) {
-            setError(msg(R.string.err_point_offscreen, outsideNow))
+            setError(offscreenMessage(outsideNow))
             stop()
             return
         }
@@ -389,26 +390,49 @@ object ClickEngine {
         }
     }
 
+    private data class OutsideHit(
+        val index: Int,
+        val x: Float,
+        val y: Float,
+        val frame: ScreenSize
+    )
+
     /**
-     * 1-based order of the first stored point outside the current frame,
-     * or null if every point is inside or the frame cannot be read.
+     * First stored point outside the current frame, or null if every point
+     * is inside or the frame cannot be read.
      */
-    private fun firstOutsidePointIndex(): Int? {
+    private fun firstOutsidePoint(): OutsideHit? {
         val screen = currentFrameOrNull() ?: return null
         for (node in AppStore.orderedNodes()) {
-            if (!screen.containsPoint(node.x, node.y)) return node.order
+            if (!screen.containsPoint(node.x, node.y)) {
+                return OutsideHit(node.order, node.x, node.y, screen)
+            }
         }
         return null
     }
 
     /** Next inject target: the click node, or either end of a drag pair. */
-    private fun firstOutsideIndexForItem(item: PlayItem): Int? {
+    private fun firstOutsideForItem(item: PlayItem): OutsideHit? {
         val screen = currentFrameOrNull() ?: return null
-        if (!screen.containsPoint(item.node.x, item.node.y)) return item.node.order
+        if (!screen.containsPoint(item.node.x, item.node.y)) {
+            return OutsideHit(item.node.order, item.node.x, item.node.y, screen)
+        }
         val end = item.end
-        if (end != null && !screen.containsPoint(end.x, end.y)) return end.order
+        if (end != null && !screen.containsPoint(end.x, end.y)) {
+            return OutsideHit(end.order, end.x, end.y, screen)
+        }
         return null
     }
+
+    private fun offscreenMessage(hit: OutsideHit): String =
+        OffscreenPoints.refusalMessage(
+            AppStore.language.value,
+            hit.index,
+            hit.x,
+            hit.y,
+            hit.frame.width,
+            hit.frame.height
+        )
 
     private fun currentFrameOrNull(): ScreenSize? {
         val ctx = AppStore.appContext ?: return null

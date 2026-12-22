@@ -141,7 +141,7 @@
     <string name="a11y_on_root_mode">已开启（录制需要；播放可用 Root）</string>
     <string name="a11y_off_root_mode">播放可用 Root；录制请开启无障碍</string>
     <string name="toast_points_offscreen">有 %1$d 个触控点在当前画面外（旋转后不会自动搬家）</string>
-    <string name="err_point_offscreen">第 %1$d 个触控点在当前画面外</string>
+    <string name="err_point_offscreen">第 %1$d 个触控点在当前画面外：(%2$s, %3$s)，当前画面 %4$d×%5$d</string>
     <string name="err_need_root">尚未取得 Root 授权，无法以 Root 模式点击</string>
     <string name="err_root_missing">未检测到 Root（su）</string>
     <string name="err_root_denied">Root 授权被拒绝</string>
