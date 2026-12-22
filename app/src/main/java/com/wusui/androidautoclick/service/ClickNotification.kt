@@ -115,4 +115,31 @@ object ClickNotification {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         mgr.cancel(NOTIFY_ID)
     }
+
+    /**
+     * Body for [PlaybackNotificationText] using the existing recording and idle
+     * lines. Point progress is the only new string.
+     */
+    fun progressText(context: Context, decision: PlaybackNotificationText.Decision): String {
+        return PlaybackNotificationText.text(
+            decision,
+            pointTemplate = s(context, R.string.notif_point_progress),
+            recordingText = s(context, R.string.status_recording),
+            idleText = s(context, R.string.notif_overlay_bar)
+        )
+    }
+
+    /**
+     * Update the overlay foreground notification in place (same id, same
+     * content intent, same Stop action). Does nothing when that service is
+     * not in the foreground, so this cannot post a second notification.
+     */
+    fun updateForeground(context: Context, text: String) {
+        if (!OverlayService.isRunning) return
+        try {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            mgr.notify(OVERLAY_NOTIFY_ID, buildOverlayKeepAlive(context, text))
+        } catch (_: Exception) {
+        }
+    }
 }

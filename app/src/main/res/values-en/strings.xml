@@ -109,7 +109,7 @@
     <string name="notif_overlay_running">Floating controls active</string>
     <string name="notif_overlay_bar">AUTO-C control bar</string>
     <string name="notif_running_title">AutoClick running</string>
-    <string name="notif_executed">Done %1$d</string>
+    <string name="notif_point_progress">Point %1$d of %2$d</string>
     <string name="status_running">Running</string>
     <string name="status_stopped">Stopped</string>
     <string name="err_stop_recording">Stop recording first</string>

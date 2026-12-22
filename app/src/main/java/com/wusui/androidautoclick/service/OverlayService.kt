@@ -164,6 +164,7 @@ class OverlayService : Service() {
                 if (!langReady) { langReady = true; return@collect }
                 ClickNotification.ensureChannel(this@OverlayService)
                 startFg()
+                ClickEngine.refreshStatusNotification()
                 lastBarKey = ""
                 rebuildBar(animated = true)
                 dismissPopup()

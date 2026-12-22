@@ -11,6 +11,7 @@ import com.wusui.androidautoclick.root.RootClickBackend
 import com.wusui.androidautoclick.root.RootStatus
 import com.wusui.androidautoclick.service.ClickAccessibilityService
 import com.wusui.androidautoclick.service.ClickNotification
+import com.wusui.androidautoclick.service.PlaybackNotificationText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +44,9 @@ object ClickEngine {
     private var generation = 0
     private var cycleIndex = 0
     private var playIndex = 0 // index in flattened play list
+    /** 1-based step currently posted to the run notification; null if none. */
+    private var playbackPointIndex: Int? = null
+    private var playbackPointTotal: Int = 0
     private var startElapsed = 0L
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
@@ -83,12 +87,14 @@ object ClickEngine {
         val gen = generation
         cycleIndex = 0
         playIndex = 0
+        playbackPointIndex = null
+        playbackPointTotal = 0
         consecutiveFails = 0
         startElapsed = SystemClock.elapsedRealtime()
         dispatcher.reset()
         RootClickBackend.resetQueue()
         _status.value = EngineStatus(running = true, message = msg(R.string.status_running), lastError = "")
-        AppStore.appContext?.let { ClickNotification.showRunning(it, msg(R.string.status_running)) }
+        refreshStatusNotification()
         val arm = if (fromOverlay) 160L else 0L
         if (root && !RootClickBackend.isReady()) {
             val ctx = AppStore.appContext
@@ -132,10 +138,12 @@ object ClickEngine {
         RootClickBackend.resetQueue()
         main.removeCallbacksAndMessages(null)
         consecutiveFails = 0
+        playbackPointIndex = null
+        playbackPointTotal = 0
         _status.update {
             it.copy(running = false, message = if (was) msg(R.string.status_stopped) else it.message)
         }
-        AppStore.appContext?.let { ClickNotification.cancel(it) }
+        refreshStatusNotification()
     }
 
     fun toggle(fromOverlay: Boolean = false): Boolean =
@@ -160,12 +168,16 @@ object ClickEngine {
         }
         if (clear) AppStore.clearNodes()
         lastRecordStamp = SystemClock.elapsedRealtime()
+        playbackPointIndex = null
+        playbackPointTotal = 0
         _status.update { it.copy(recording = true, lastError = "", message = msg(R.string.status_recording)) }
+        refreshStatusNotification()
         return true
     }
 
     fun stopRecording() {
         _status.update { it.copy(recording = false, message = msg(R.string.status_record_done)) }
+        refreshStatusNotification()
     }
 
     fun toggleRecording(): Boolean {
@@ -242,6 +254,9 @@ object ClickEngine {
         } else {
             item.node.intervalToNextMs
         }
+        // playIndex was just incremented, so it is the 1-based step.
+        playbackPointIndex = playIndex
+        playbackPointTotal = items.size
         _status.update {
             it.copy(
                 currentOrder = item.node.order,
@@ -267,6 +282,9 @@ object ClickEngine {
             else -> {
                 runClicks(gen, item.node, params, 0, gapAfter, isFinalAction)
             }
+        }
+        if (gen == generation && _status.value.running) {
+            refreshStatusNotification()
         }
     }
 
@@ -341,11 +359,38 @@ object ClickEngine {
 
     private fun bumpAction() {
         _status.update { it.copy(totalActions = it.totalActions + 1) }
-        val n = _status.value.totalActions
-        // Avoid notifying every tap (binder cost) — every 8th + first
-        if (n == 1 || n % 8 == 0) {
-            AppStore.appContext?.let {
-                ClickNotification.showRunning(it, msg(R.string.notif_executed, n))
+    }
+
+    /**
+     * Refresh the overlay foreground notification in place and, while a step
+     * is running, the existing playback notification. Both keep their ids.
+     * Stopping cancels the playback notification and puts the foreground
+     * notification back on the overlay idle line.
+     */
+    fun refreshStatusNotification() {
+        val ctx = AppStore.appContext ?: return
+        val st = _status.value
+        when (val decision = PlaybackNotificationText.decide(
+            running = st.running,
+            recording = st.recording,
+            pointIndex = playbackPointIndex,
+            pointTotal = playbackPointTotal
+        )) {
+            is PlaybackNotificationText.Decision.Point -> {
+                val body = ClickNotification.progressText(ctx, decision)
+                ClickNotification.showRunning(ctx, body)
+                ClickNotification.updateForeground(ctx, body)
+            }
+            PlaybackNotificationText.Decision.Recording,
+            PlaybackNotificationText.Decision.Idle -> {
+                val body = ClickNotification.progressText(ctx, decision)
+                ClickNotification.cancel(ctx)
+                ClickNotification.updateForeground(ctx, body)
+            }
+            PlaybackNotificationText.Decision.Pending -> {
+                val body = msg(R.string.status_running)
+                ClickNotification.showRunning(ctx, body)
+                ClickNotification.updateForeground(ctx, body)
             }
         }
     }

@@ -109,7 +109,7 @@
     <string name="notif_overlay_running">懸浮控制運行中</string>
     <string name="notif_overlay_bar">AUTO-C 控制列</string>
     <string name="notif_running_title">AutoClick 執行中</string>
-    <string name="notif_executed">已執行 %1$d</string>
+    <string name="notif_point_progress">第 %1$d 點，共 %2$d 點</string>
     <string name="status_running">執行中</string>
     <string name="status_stopped">已停止</string>
     <string name="err_stop_recording">請先停止錄製</string>
