@@ -61,6 +61,41 @@ class RunGuardsTest {
     }
 
     @Test
+    fun revokedOverlayStopsTheRunAndTheService() {
+        val denied = RunShutdown.overlayPermission(canDraw = false)
+        assertTrue(denied.stopPlayback)
+        assertTrue(denied.stopRecording)
+        assertTrue(denied.stopOverlay)
+        val granted = RunShutdown.overlayPermission(canDraw = true)
+        assertFalse(granted.stopOverlay)
+    }
+
+    @Test
+    fun accessibilityOffStopsAnAccessibilityRunAndLeavesRootPlayback() {
+        val a11y = RunShutdown.accessibilityOff(usingRoot = false, runActive = true)
+        assertTrue(a11y.stopPlayback)
+        assertTrue(a11y.stopRecording)
+        assertTrue(a11y.stopOverlay)
+        val root = RunShutdown.accessibilityOff(usingRoot = true, runActive = true)
+        assertFalse(root.stopPlayback)
+        assertFalse(root.stopOverlay)
+        assertTrue(root.stopRecording)
+        val idle = RunShutdown.accessibilityOff(usingRoot = false, runActive = false)
+        assertFalse(idle.stopPlayback)
+        assertFalse(idle.stopOverlay)
+    }
+
+    @Test
+    fun twoStopPlansDoNotStartEitherMode() {
+        val first = NotificationActions.plan(NotificationActions.Kind.STOP, overlayServiceRunning = true)
+        val second = NotificationActions.plan(NotificationActions.Kind.STOP, overlayServiceRunning = true)
+        assertTrue(first.stopPlayback && first.stopRecording)
+        assertTrue(second.stopPlayback && second.stopRecording)
+        assertFalse(first.togglePlayback)
+        assertFalse(second.togglePlayback)
+    }
+
+    @Test
     fun screenOffCancelsPendingInjectionAndScreenOnResumes() {
         val off = ScreenGate.onInteractiveChange(wasInteractive = true, nowInteractive = false, running = true)
         assertTrue(off.cancelPending)

@@ -1,6 +1,7 @@
 package com.wusui.androidautoclick.data
 
 import com.wusui.androidautoclick.engine.GlobalParams
+import com.wusui.androidautoclick.engine.RepeatCount
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.PlaybackPlan
 import com.wusui.androidautoclick.engine.Scheme
@@ -166,7 +167,7 @@ object SchemeJson {
             x = n.optDouble("x", 0.0).toFloat(),
             y = n.optDouble("y", 0.0).toFloat(),
             intervalToNextMs = n.optLong("interval", 200).coerceAtLeast(0L),
-            clickCount = n.optInt("clicks", 1).coerceAtLeast(1),
+            clickCount = RepeatCount.resolve(n.optInt("clicks", 1)),
             tapDurationMs = n.optLong("tapDur", 16).coerceAtLeast(1L),
             kind = kind,
             groupId = gid

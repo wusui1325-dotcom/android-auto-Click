@@ -67,6 +67,24 @@ class RootProtocolTest {
     }
 
     @Test
+    fun inputFallbackIsAnArgumentListAndRejectsShellText() {
+        assertEquals(
+            listOf("input", "swipe", "10", "20", "10", "20", "30"),
+            RootProtocol.inputArgv("TAP 10 20 30")
+        )
+        assertEquals(
+            listOf("input", "swipe", "-4", "5", "6", "7", "1"),
+            RootProtocol.inputArgv("SWIPE -4 5 6 7 -9")
+        )
+        assertNull(RootProtocol.inputArgv("TAP 1;id 2 3"))
+        assertNull(RootProtocol.inputArgv("SWIPE 1 2 3 4 scheme;rm"))
+        assertNull(RootProtocol.inputArgv("TAP 1 2 name"))
+        val line = RootProtocol.shellFromArgv(RootProtocol.inputArgv("TAP 10 20 30")!!)
+        assertEquals("set -- 10 20 10 20 30; input swipe \"\$1\" \"\$2\" \"\$3\" \"\$4\" \"\$5\"", line)
+        assertNull(RootProtocol.shellFromArgv(listOf("input", "swipe", "1;id", "2", "1;id", "2", "3")))
+    }
+
+    @Test
     fun parsesOk() {
         assertTrue(RootProtocol.isOk("OK"))
         assertTrue(RootProtocol.isOk("OK\n"))

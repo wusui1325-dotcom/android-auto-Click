@@ -30,6 +30,41 @@ class PlaybackPlanTest {
     }
 
     @Test
+    fun deletingThePointInFlightDoesNotSkipOrReplay() {
+        val a = click("a", 1)
+        val b = click("b", 2)
+        val c = click("c", 3)
+        var cursor = PlaybackPlan.PlaybackCursor()
+        val (afterA, first) = PlaybackPlan.advance(cursor, PlaybackPlan.build(listOf(a, b, c)), -1)
+        assertEquals("a", (first as PlaybackPlan.Decision.Run).item.node.id)
+        cursor = afterA
+        val (onB, second) = PlaybackPlan.advance(cursor, PlaybackPlan.build(listOf(a, b, c)), -1)
+        assertEquals("b", (second as PlaybackPlan.Decision.Run).item.node.id)
+        cursor = onB
+        val left = PlaybackPlan.build(listOf(a.copy(order = 1), c.copy(order = 2)))
+        val (_, next) = PlaybackPlan.advance(cursor, left, -1)
+        assertEquals("c", (next as PlaybackPlan.Decision.Run).item.node.id)
+    }
+
+    @Test
+    fun reorderingWhileOnAPointFollowsIdsNotTheOldIndex() {
+        val a = click("a", 1)
+        val b = click("b", 2)
+        val c = click("c", 3)
+        var cursor = PlaybackPlan.PlaybackCursor()
+        val (onBCursor, _) = PlaybackPlan.advance(
+            PlaybackPlan.advance(cursor, PlaybackPlan.build(listOf(a, b, c)), -1).first,
+            PlaybackPlan.build(listOf(a, b, c)),
+            -1
+        )
+        cursor = onBCursor
+        // c is now first, a is last. B is the point in flight and stays played.
+        val reordered = PlaybackPlan.build(listOf(c.copy(order = 1), b.copy(order = 2), a.copy(order = 3)))
+        val (_, next) = PlaybackPlan.advance(cursor, reordered, -1)
+        assertEquals("c", (next as PlaybackPlan.Decision.Run).item.node.id)
+    }
+
+    @Test
     fun deletingTheNextPointDoesNotSkipTheOneAfterIt() {
         val a = click("a", 1)
         val b = click("b", 2)

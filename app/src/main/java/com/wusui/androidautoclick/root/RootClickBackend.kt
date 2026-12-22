@@ -340,20 +340,9 @@ object RootClickBackend {
      * time, so this is only used when the uinput helper cannot be set up.
      */
     private fun runInputFallback(su: LineSession, command: String, timeoutMs: Long): Boolean {
-        val parts = command.split(' ')
-        val shellCmd = when (parts[0]) {
-            "TAP" -> {
-                if (parts.size < 4) return false
-                // input tap has no press duration; swipe-to-same-point is the timed equivalent.
-                "input swipe ${parts[1]} ${parts[2]} ${parts[1]} ${parts[2]} ${parts[3]}"
-            }
-            "SWIPE" -> {
-                if (parts.size < 6) return false
-                "input swipe ${parts[1]} ${parts[2]} ${parts[3]} ${parts[4]} ${parts[5]}"
-            }
-            else -> return false
-        }
-        val reply = su.sendAndWait(shellCmd, timeoutMs) ?: return false
+        val argv = RootProtocol.inputArgv(command) ?: return false
+        val line = RootProtocol.shellFromArgv(argv) ?: return false
+        val reply = su.sendAndWait(line, timeoutMs) ?: return false
         return !isErrReply(reply)
     }
 

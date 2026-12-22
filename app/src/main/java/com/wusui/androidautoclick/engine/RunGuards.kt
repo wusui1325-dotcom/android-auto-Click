@@ -102,6 +102,32 @@ object ScreenGate {
     }
 }
 
+/**
+ * Overlay permission revoked, or accessibility turned off, during a run.
+ * Root playback does not need accessibility, so that disconnect keeps the run
+ * and the bar. Losing the overlay permission always ends both and the service.
+ */
+object RunShutdown {
+    data class Effect(
+        val stopPlayback: Boolean,
+        val stopRecording: Boolean,
+        val stopOverlay: Boolean
+    )
+
+    fun overlayPermission(canDraw: Boolean): Effect =
+        if (canDraw) Effect(false, false, false)
+        else Effect(stopPlayback = true, stopRecording = true, stopOverlay = true)
+
+    fun accessibilityOff(usingRoot: Boolean, runActive: Boolean): Effect {
+        if (!runActive) return Effect(false, false, false)
+        return if (usingRoot) {
+            Effect(stopPlayback = false, stopRecording = true, stopOverlay = false)
+        } else {
+            Effect(stopPlayback = true, stopRecording = true, stopOverlay = true)
+        }
+    }
+}
+
 /** An in-flight stroke must not schedule the next step after stop or a generation bump. */
 object RunControl {
     fun callbackStillCurrent(

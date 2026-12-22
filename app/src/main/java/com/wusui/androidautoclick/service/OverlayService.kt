@@ -43,6 +43,7 @@ import com.wusui.androidautoclick.engine.ClickEngine
 import com.wusui.androidautoclick.engine.FormParse
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.PlaybackPlan
+import com.wusui.androidautoclick.engine.RunShutdown
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
@@ -79,6 +80,8 @@ class OverlayService : Service() {
 
         const val ACTION_SHOW = "show"
         const val ACTION_HIDE = "hide"
+        /** Stop playback and the foreground service, and keep the saved points. */
+        const val ACTION_RELEASE = "release"
         const val EXTRA_TYPE = "session_type"
         private const val MARKER_ALPHA = 0.75f
     }
@@ -108,6 +111,7 @@ class OverlayService : Service() {
     private var lastToastedError = ""
     private var displayManager: DisplayManager? = null
     private var screenReceiver: BroadcastReceiver? = null
+    private var releasing = false
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -118,6 +122,13 @@ class OverlayService : Service() {
 
     private val pulse = object : Runnable {
         override fun run() {
+            if (RunShutdown.overlayPermission(
+                    android.provider.Settings.canDrawOverlays(this@OverlayService)
+                ).stopOverlay
+            ) {
+                releaseKeepSession()
+                return
+            }
             updatePlayGlyph()
             if (markersDirty && !draggingMarker) {
                 markersDirty = false
@@ -331,6 +342,10 @@ class OverlayService : Service() {
             closeAll()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RELEASE) {
+            releaseKeepSession()
+            return START_NOT_STICKY
+        }
         startFg()
         val restarted = intent == null || (flags and START_FLAG_REDELIVERY) != 0
         val action = SessionStartPolicy.resolve(
@@ -365,6 +380,12 @@ class OverlayService : Service() {
         mainHandler.removeCallbacks(pulse)
         mainHandler.post(pulse)
         return START_STICKY
+    }
+
+    private fun releaseKeepSession() {
+        if (releasing) return
+        releasing = true
+        closeAll(endSession = false)
     }
 
     private fun closeAll(endSession: Boolean = true) {

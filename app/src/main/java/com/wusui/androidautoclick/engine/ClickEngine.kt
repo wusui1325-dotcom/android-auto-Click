@@ -306,7 +306,7 @@ object ClickEngine {
         if (RunTiming.deadlineReached(AppStore.params.value.stopAfterMs, elapsed)) {
             stop(); return
         }
-        if (done >= node.clickCount.coerceAtLeast(1)) {
+        if (done >= RepeatCount.resolve(node.clickCount)) {
             finishStep(gen, decision)
             return
         }

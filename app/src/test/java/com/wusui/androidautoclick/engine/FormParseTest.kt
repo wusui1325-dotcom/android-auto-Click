@@ -74,6 +74,20 @@ class FormParseTest {
     }
 
     @Test
+    fun repeatCountZeroBlankAndHugeDoNotRunAway() {
+        assertEquals(1, RepeatCount.resolve(0))
+        assertEquals(1, RepeatCount.resolve(-4))
+        assertEquals(RepeatCount.MAX, RepeatCount.resolve(Int.MAX_VALUE))
+        assertEquals(8, RepeatCount.resolve(8))
+        assertNull(FormParse.parseNode("10", "16", "", 16, 2))
+        assertNull(FormParse.parseNode("10", "16", "999999999999", 16, 2))
+        val capped = FormParse.parseNode("10", "16", Int.MAX_VALUE.toString(), 16, 2)!!
+        assertEquals(RepeatCount.MAX, capped.clickCount)
+        val zero = FormParse.parseNode("10", "16", "0", 16, 2)!!
+        assertEquals(1, zero.clickCount)
+    }
+
+    @Test
     fun negativeStoredTapIsSanitized() {
         val fixed = GlobalParams(tapDurationMs = 0, swipeDurationMs = -4, stopAfterMs = -1, cycleCount = -9)
             .sanitized()

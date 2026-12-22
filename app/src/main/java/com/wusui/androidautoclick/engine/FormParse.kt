@@ -20,6 +20,13 @@ object NumberText {
     }.trim()
 }
 
+/** Per-point repeat. 0 and negatives become one tap. Huge values are capped so a run cannot spin. */
+object RepeatCount {
+    const val MAX = 100_000
+
+    fun resolve(raw: Int): Int = raw.coerceIn(1, MAX)
+}
+
 object FormParse {
     sealed class ParamsResult {
         data class Ok(val params: GlobalParams) : ParamsResult()
@@ -80,7 +87,7 @@ object FormParse {
             val text = NumberText.normalize(clicksRaw)
             if (text.isBlank()) return null
             val n = text.toIntOrNull() ?: return null
-            n.coerceAtLeast(1)
+            RepeatCount.resolve(n)
         }
         return NodeEdit(interval, tap, clicks)
     }

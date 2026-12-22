@@ -76,4 +76,55 @@ object RootProtocol {
     }
 
     fun isTerminal(reply: String?): Boolean = isOk(reply) || isErr(reply)
+
+    private val INT_TOKEN = Regex("-?\\d+")
+
+    /**
+     * `input` argv for the slow fallback. Tokens are only the word `input` /
+     * `swipe` and integer strings. Anything else (a scheme name, `;`, quotes)
+     * is rejected so it cannot be parsed as shell syntax.
+     */
+    fun inputArgv(protocolLine: String): List<String>? {
+        val parts = protocolLine.trim().split(Regex("\\s+"))
+        if (parts.isEmpty()) return null
+        fun integer(token: String): String? {
+            if (!INT_TOKEN.matches(token)) return null
+            token.toLongOrNull() ?: return null
+            return token
+        }
+        fun duration(token: String): String? {
+            val n = integer(token)?.toLongOrNull() ?: return null
+            return n.coerceIn(1L, 60_000L).toString()
+        }
+        return when (parts[0]) {
+            "TAP" -> {
+                if (parts.size != 4) return null
+                val x = integer(parts[1]) ?: return null
+                val y = integer(parts[2]) ?: return null
+                val d = duration(parts[3]) ?: return null
+                listOf("input", "swipe", x, y, x, y, d)
+            }
+            "SWIPE" -> {
+                if (parts.size != 6) return null
+                val x1 = integer(parts[1]) ?: return null
+                val y1 = integer(parts[2]) ?: return null
+                val x2 = integer(parts[3]) ?: return null
+                val y2 = integer(parts[4]) ?: return null
+                val d = duration(parts[5]) ?: return null
+                listOf("input", "swipe", x1, y1, x2, y2, d)
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * Fixed shell script. The numbers are the shell's positional parameters,
+     * not text spliced into the `input` command.
+     */
+    fun shellFromArgv(argv: List<String>): String? {
+        if (argv.size != 7 || argv[0] != "input" || argv[1] != "swipe") return null
+        val nums = argv.drop(2)
+        if (nums.any { !INT_TOKEN.matches(it) || it.toLongOrNull() == null }) return null
+        return "set -- ${nums.joinToString(" ")}; input swipe \"\$1\" \"\$2\" \"\$3\" \"\$4\" \"\$5\""
+    }
 }
