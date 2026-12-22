@@ -7,6 +7,7 @@ import com.wusui.androidautoclick.engine.GlobalParams
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
+import com.wusui.androidautoclick.engine.StartCountdown
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -237,7 +238,9 @@ object AppStore {
         val s = _schemes.value[name] ?: return false
         _type.value = s.type
         _nodes.value = s.nodes.map { it.copy(id = UUID.randomUUID().toString()) }
-        _params.value = s.params
+        // Countdown is an app setting. Loading a scheme must not reset it.
+        val countdown = _params.value.startCountdownSec
+        _params.value = s.params.copy(startCountdownSec = countdown)
         _sessionOpen.value = true
         _deleteMode.value = false
         persistParams()
@@ -269,7 +272,10 @@ object AppStore {
             stopAfterMs = p.getLong("stopAfter", 0),
             jitter = p.getBoolean("jitter", false),
             tapDurationMs = p.getLong("tapDur", 16),
-            swipeDurationMs = p.getLong("swipeDur", 280)
+            swipeDurationMs = p.getLong("swipeDur", 280),
+            startCountdownSec = StartCountdown.normalize(
+                p.getInt("startCountdown", StartCountdown.DEFAULT_SEC)
+            )
         )
     }
 
@@ -281,6 +287,7 @@ object AppStore {
             ?.putBoolean("jitter", c.jitter)
             ?.putLong("tapDur", c.tapDurationMs)
             ?.putLong("swipeDur", c.swipeDurationMs)
+            ?.putInt("startCountdown", StartCountdown.normalize(c.startCountdownSec))
             ?.apply()
     }
 
@@ -311,6 +318,7 @@ object AppStore {
         put("jitter", s.params.jitter)
         put("tapDur", s.params.tapDurationMs)
         put("swipeDur", s.params.swipeDurationMs)
+        put("startCountdown", StartCountdown.normalize(s.params.startCountdownSec))
         val nodes = JSONArray()
         s.nodes.forEach { n ->
             nodes.put(JSONObject().apply {
@@ -339,7 +347,11 @@ object AppStore {
             stopAfterMs = o.optLong("stopAfter", 0),
             jitter = o.optBoolean("jitter", false),
             tapDurationMs = o.optLong("tapDur", 16),
-            swipeDurationMs = o.optLong("swipeDur", 280)
+            swipeDurationMs = o.optLong("swipeDur", 280),
+            startCountdownSec = StartCountdown.normalize(
+                if (o.has("startCountdown")) o.optInt("startCountdown", StartCountdown.DEFAULT_SEC)
+                else StartCountdown.DEFAULT_SEC
+            )
         )
         val arr = o.optJSONArray("nodes") ?: JSONArray()
         val nodes = mutableListOf<TouchNode>()

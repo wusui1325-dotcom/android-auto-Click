@@ -149,5 +149,14 @@
     <string name="params_swipe_duration">滑動時長(ms)</string>
     <string name="action_delete_node">刪除此點</string>
     <string name="toast_scheme_deleted">已刪除「%1$s」</string>
+
+    <string name="params_countdown">開始倒數</string>
+    <string name="params_countdown_sub">第一下之前先倒數，方便切到目標應用。0 為立即開始。點擊切換 0／3／5。</string>
+    <string name="params_countdown_choice">%1$d 秒</string>
+    <string name="params_countdown_immediate">立即</string>
+    <string name="params_countdown_row">開始倒數：%1$d 秒（點擊切換）</string>
+    <string name="params_countdown_immediate_row">開始倒數：立即（點擊切換）</string>
+    <string name="status_countdown">倒數\n%1$d</string>
+    <string name="status_next_remaining">下一點 %1$d\n剩餘 %2$d</string>
 </resources>
 

@@ -35,8 +35,10 @@ import androidx.core.app.ServiceCompat
 import com.wusui.androidautoclick.R
 import com.wusui.androidautoclick.data.AppStore
 import com.wusui.androidautoclick.engine.ClickEngine
+import com.wusui.androidautoclick.engine.EngineStatus
 import com.wusui.androidautoclick.engine.NodeKind
 import com.wusui.androidautoclick.engine.SessionType
+import com.wusui.androidautoclick.engine.StartCountdown
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.i18n.LocaleHelper
 import com.wusui.androidautoclick.overlay.LayoutOffset
@@ -155,6 +157,7 @@ class OverlayService : Service() {
             ) { _, _, _, _ -> }
                 .collect {
                     rebuildBarIfNeeded()
+                    refreshStatusLine()
                     toastEngineError()
                 }
         }
@@ -406,8 +409,14 @@ class OverlayService : Service() {
     }
 
     private var lastBarKey = ""
+    /** In-place run status. Not part of [lastBarKey], so a countdown tick does not rebuild the bar. */
+    private var statusLine: TextView? = null
+    private var statusCountdownShown = false
+
     private fun rebuildBarIfNeeded() {
         val st = ClickEngine.status.value
+        // Countdown seconds and the next-point line change constantly. Leave them
+        // out of this key so the bar is not torn down on every tick (avoids flicker).
         val key =
             "${expanded}|${AppStore.sessionType.value}|${st.running}|${st.recording}|${AppStore.deleteMode.value}|${AppStore.barVertical.value}|${AppStore.barSize.value}"
         if (key == lastBarKey) return
@@ -599,23 +608,54 @@ class OverlayService : Service() {
 
         iconBtn(FlatIconView.Kind.CLOSE, s(R.string.action_close), danger = true) { closeAll() }
 
-        // Soft stagger: mid buttons start slightly transparent (expand feel)
+        // Soft stagger: mid buttons start slightly transparent (expand feel).
+        // Status is not a child of [row], so play stays the unfaded first icon.
         if (enterAnim && expanded && row.childCount > 2) {
             for (i in 1 until row.childCount - 1) {
                 row.getChildAt(i).alpha = 0f
             }
         }
 
+        statusLine = null
+        val statusView: TextView? = if (st.running) {
+            val counting = st.countingDown && st.countdownSec > 0
+            statusCountdownShown = counting
+            TextView(this).apply {
+                text = statusLabel(st)
+                gravity = Gravity.CENTER
+                minLines = 2
+                minimumWidth = sdp(108)
+                setTextColor(if (counting) Color.parseColor("#FF3B30") else Color.parseColor("#1D1D1F"))
+                typeface = Typeface.DEFAULT_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, statusTextPx(counting))
+                setPadding(sdp(8), sdp(2), sdp(8), sdp(2))
+                isClickable = false
+                isFocusable = false
+            }.also { statusLine = it }
+        } else {
+            null
+        }
+        val barBody: View = if (statusView != null) {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(statusView)
+                addView(row)
+            }
+        } else {
+            row
+        }
+
         val content: View = when {
             expanded && vertical -> ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
-                addView(row)
+                addView(barBody)
             }
             expanded && !vertical -> HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
-                addView(row)
+                addView(barBody)
             }
-            else -> row
+            else -> barBody
         }
 
         val host = DragShell(this).apply { addView(content) }
@@ -680,12 +720,52 @@ class OverlayService : Service() {
         rebuildBarIfNeeded()
     }
 
+    /** Countdown and next-point text, in the current language, from structured status. */
+    private fun statusLabel(st: EngineStatus): String {
+        if (!st.running) return ""
+        return when {
+            st.countingDown && st.countdownSec > 0 -> s(R.string.status_countdown, st.countdownSec)
+            st.nextOrder > 0 && st.remainingPoints > 0 ->
+                s(R.string.status_next_remaining, st.nextOrder, st.remainingPoints)
+            else -> st.message
+        }
+    }
+
+    private fun statusTextPx(countdown: Boolean): Float {
+        val scale = when (AppStore.barSize.value) {
+            0 -> 0.82f
+            2 -> 1.22f
+            else -> 1f
+        }
+        val dp = if (countdown) 18 else 12
+        return dp * resources.displayMetrics.density * scale
+    }
+
+    private fun refreshStatusLine() {
+        val tv = statusLine ?: return
+        val st = ClickEngine.status.value
+        if (!st.running) return
+        val label = statusLabel(st)
+        val counting = st.countingDown && st.countdownSec > 0
+        if (tv.text != label) tv.text = label
+        tv.setTextColor(if (counting) Color.parseColor("#FF3B30") else Color.parseColor("#1D1D1F"))
+        if (counting == statusCountdownShown) return
+        statusCountdownShown = counting
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, statusTextPx(counting))
+        val host = barView
+        val lp = barParams
+        if (host != null && lp != null) {
+            host.post { if (barView === host) applyBarCenter(host, lp) }
+        }
+    }
+
     private fun removeBar() {
         barAnimating = false
         barView?.animate()?.cancel()
         barView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         barView = null
         barParams = null
+        statusLine = null
     }
 
     /**
@@ -1201,6 +1281,22 @@ class OverlayService : Service() {
             addView(r3)
             val (r4, etSwipe) = fieldRow(s(R.string.params_swipe_duration), p.swipeDurationMs.toString())
             addView(r4)
+            var countdown = StartCountdown.normalize(p.startCountdownSec)
+            fun countdownText(sec: Int) = if (sec <= 0) {
+                s(R.string.params_countdown_immediate_row)
+            } else {
+                s(R.string.params_countdown_row, sec)
+            }
+            val countdownTv = TextView(this@OverlayService).apply {
+                text = countdownText(countdown)
+                setTextColor(Color.parseColor("#1D1D1F"))
+                setPadding(0, dp(10), 0, dp(6))
+                setOnClickListener {
+                    countdown = StartCountdown.next(countdown)
+                    text = countdownText(countdown)
+                }
+            }
+            addView(countdownTv)
             addView(TextView(this@OverlayService).apply {
                 text = s(R.string.params_speed_hint)
                 setTextColor(Color.parseColor("#6E6E73"))
@@ -1240,7 +1336,8 @@ class OverlayService : Service() {
                             stopAfterMs = stop,
                             jitter = jitter,
                             tapDurationMs = tap,
-                            swipeDurationMs = swipe
+                            swipeDurationMs = swipe,
+                            startCountdownSec = countdown
                         )
                     )
                     dismissPopup()

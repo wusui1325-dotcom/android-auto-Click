@@ -36,6 +36,11 @@ object ClickEngine {
 
     private val main = Handler(Looper.getMainLooper())
     private val dispatcher = GestureDispatcher()
+    /** Pre-roll only. [onFire] is what calls [tick]; cancel never injects. */
+    private val countdown = StartCountdown { delayMs, block ->
+        if (delayMs <= 0L) main.post(block) else main.postDelayed(block, delayMs)
+    }
+    private var playbackFromOverlay = false
 
     private val _status = MutableStateFlow(EngineStatus())
     val status: StateFlow<EngineStatus> = _status.asStateFlow()
@@ -84,13 +89,21 @@ object ClickEngine {
         cycleIndex = 0
         playIndex = 0
         consecutiveFails = 0
-        startElapsed = SystemClock.elapsedRealtime()
+        playbackFromOverlay = fromOverlay
         dispatcher.reset()
         RootClickBackend.resetQueue()
-        _status.value = EngineStatus(running = true, message = msg(R.string.status_running), lastError = "")
-        AppStore.appContext?.let { ClickNotification.showRunning(it, msg(R.string.status_running)) }
-        val arm = if (fromOverlay) 160L else 0L
-        if (root && !RootClickBackend.isReady()) {
+        val seconds = StartCountdown.normalize(AppStore.params.value.startCountdownSec)
+        val deferForRoot = root && !RootClickBackend.isReady()
+        val showCountdownNow = !deferForRoot && seconds > 0
+        _status.value = EngineStatus(
+            running = true,
+            countingDown = showCountdownNow,
+            countdownSec = if (showCountdownNow) seconds else 0,
+            message = if (showCountdownNow) msg(R.string.status_countdown, seconds) else msg(R.string.status_running),
+            lastError = ""
+        )
+        AppStore.appContext?.let { ClickNotification.showRunning(it, _status.value.message) }
+        if (deferForRoot) {
             val ctx = AppStore.appContext
             if (ctx == null) {
                 setError(msg(R.string.err_need_root))
@@ -102,10 +115,7 @@ object ClickEngine {
                 main.post {
                     if (gen != generation || !_status.value.running) return@post
                     when (st) {
-                        RootStatus.AUTHORIZED -> {
-                            if (arm > 0) main.postDelayed({ if (gen == generation) tick(gen) }, arm)
-                            else tick(gen)
-                        }
+                        RootStatus.AUTHORIZED -> launchCountdown(gen, seconds)
                         RootStatus.NOT_DETECTED -> {
                             setError(msg(R.string.err_root_missing)); stop()
                         }
@@ -120,20 +130,69 @@ object ClickEngine {
             }, "root-click-start").start()
             return true
         }
-        if (arm > 0) main.postDelayed({ if (gen == generation) tick(gen) }, arm)
-        else tick(gen)
+        launchCountdown(gen, seconds)
         return true
+    }
+
+    /**
+     * Countdown shares the playback handler and generation. Stop from the bar,
+     * the notification, or closing the overlay bumps [generation] and drops
+     * queued callbacks, so a cancelled countdown never reaches [tick].
+     * Screen-off does not pause a run today; the countdown keeps the same clock.
+     */
+    private fun launchCountdown(gen: Int, seconds: Int) {
+        if (gen != generation || !_status.value.running) return
+        countdown.start(
+            seconds = seconds,
+            onTick = { left ->
+                if (gen != generation || !_status.value.running) return@start
+                val text = msg(R.string.status_countdown, left)
+                _status.update {
+                    it.copy(
+                        running = true,
+                        countingDown = true,
+                        countdownSec = left,
+                        message = text
+                    )
+                }
+                AppStore.appContext?.let { ctx -> ClickNotification.showRunning(ctx, text) }
+            },
+            onFire = {
+                if (gen != generation || !_status.value.running) return@start
+                beginPlayback(gen)
+            }
+        )
+    }
+
+    /** Existing arm delay, then the current playback loop. Countdown is already over. */
+    private fun beginPlayback(gen: Int) {
+        if (gen != generation || !_status.value.running) return
+        // Stop-after is measured from the first gesture, not from the countdown.
+        startElapsed = SystemClock.elapsedRealtime()
+        publishUpcoming(finishedIndex = -1, cycle = 0)
+        AppStore.appContext?.let { ClickNotification.showRunning(it, _status.value.message) }
+        val arm = if (playbackFromOverlay) 160L else 0L
+        if (arm > 0) main.postDelayed({ if (gen == generation && _status.value.running) tick(gen) }, arm)
+        else tick(gen)
     }
 
     fun stop() {
         val was = _status.value.running
         generation++
+        countdown.cancel()
         dispatcher.reset()
         RootClickBackend.resetQueue()
         main.removeCallbacksAndMessages(null)
         consecutiveFails = 0
         _status.update {
-            it.copy(running = false, message = if (was) msg(R.string.status_stopped) else it.message)
+            it.copy(
+                running = false,
+                countingDown = false,
+                countdownSec = 0,
+                nextOrder = 0,
+                remainingPoints = 0,
+                message = if (was) msg(R.string.status_stopped) else it.message
+            )
         }
         AppStore.appContext?.let { ClickNotification.cancel(it) }
     }
@@ -233,6 +292,7 @@ object ClickEngine {
             playIndex = 0
         }
         val item = items[playIndex]
+        publishUpcoming(finishedIndex = playIndex - 1, cycle = cycleIndex)
         playIndex++
         // After last play item, next-cycle wait = last ordered touch node's intervalToNextMs
         val wrapping = playIndex >= items.size
@@ -243,11 +303,7 @@ object ClickEngine {
             item.node.intervalToNextMs
         }
         _status.update {
-            it.copy(
-                currentOrder = item.node.order,
-                cycleIndex = cycleIndex,
-                message = msg(R.string.status_cycle_order, cycleIndex + 1, item.node.order)
-            )
+            it.copy(currentOrder = item.node.order, cycleIndex = cycleIndex, countingDown = false)
         }
 
         when {
@@ -257,12 +313,18 @@ object ClickEngine {
                 injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
                     if (gen != generation) return@injectSwipe
                     if (!applyOutcome(outcome, bump = true)) return@injectSwipe
-                    if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                    if (isFinalAction) stop() else {
+                        notePointFinished()
+                        scheduleAfter(gen, gapAfter)
+                    }
                 }
             }
             item.node.kind == NodeKind.DRAG_START -> {
                 // Unpaired start (missing END): skip, do not play it as a tap.
-                if (isFinalAction) stop() else scheduleAfter(gen, gapAfter)
+                if (isFinalAction) stop() else {
+                    notePointFinished()
+                    scheduleAfter(gen, gapAfter)
+                }
             }
             else -> {
                 runClicks(gen, item.node, params, 0, gapAfter, isFinalAction)
@@ -280,7 +342,10 @@ object ClickEngine {
     ) {
         if (gen != generation || !_status.value.running) return
         if (done >= node.clickCount.coerceAtLeast(1)) {
-            if (stopWhenDone) stop() else scheduleAfter(gen, gapAfter)
+            if (stopWhenDone) stop() else {
+                notePointFinished()
+                scheduleAfter(gen, gapAfter)
+            }
             return
         }
         val (x, y) = jitter(node.x, node.y, params)
@@ -328,6 +393,37 @@ object ClickEngine {
             return
         }
         dispatcher.swipe(service, x1, y1, x2, y2, durationMs, onDone)
+    }
+
+    /**
+     * Point at [finishedIndex] has finished (or -1 before the first).
+     * The bar reads [EngineStatus.nextOrder] / [EngineStatus.remainingPoints].
+     */
+    private fun publishUpcoming(finishedIndex: Int, cycle: Int) {
+        val items = buildPlayList()
+        val snap = RunProgress.afterPointFinished(
+            orders = items.map { it.node.order },
+            finishedIndex = finishedIndex,
+            cycleIndex = cycle,
+            cycleCount = AppStore.params.value.cycleCount
+        )
+        if (snap.finished) return
+        val text = msg(R.string.status_next_remaining, snap.nextOrder, snap.remaining)
+        _status.update {
+            it.copy(
+                countingDown = false,
+                countdownSec = 0,
+                nextOrder = snap.nextOrder,
+                remainingPoints = snap.remaining,
+                message = text
+            )
+        }
+    }
+
+    /** After the play-list point that just ran. [playIndex] already points past it. */
+    private fun notePointFinished() {
+        if (!_status.value.running) return
+        publishUpcoming(finishedIndex = playIndex - 1, cycle = cycleIndex)
     }
 
     private fun scheduleAfter(gen: Int, gap: Long) {
