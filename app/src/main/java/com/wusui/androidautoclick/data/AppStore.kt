@@ -15,6 +15,7 @@ import com.wusui.androidautoclick.engine.PlaybackPlan
 import com.wusui.androidautoclick.engine.Scheme
 import com.wusui.androidautoclick.engine.SessionType
 import com.wusui.androidautoclick.engine.StartCountdown
+import com.wusui.androidautoclick.engine.TargetApp
 import com.wusui.androidautoclick.engine.TouchNode
 import com.wusui.androidautoclick.overlay.OverlayGeometry
 import com.wusui.androidautoclick.overlay.PointFrame
@@ -90,6 +91,10 @@ object AppStore {
     private val _volumeDownStop = MutableStateFlow(false)
     val volumeDownStop: StateFlow<Boolean> = _volumeDownStop.asStateFlow()
 
+    /** Null means no target: a run injects exactly as it does without this gate. */
+    private val _targetApp = MutableStateFlow<TargetApp?>(null)
+    val targetApp: StateFlow<TargetApp?> = _targetApp.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -104,6 +109,7 @@ object AppStore {
         _clickBackend.value = parseBackend(prefs?.getString("clickBackend", null))
         _orientationHintDismissed.value = prefs?.getBoolean("orientationHintDismissed", false) ?: false
         _volumeDownStop.value = prefs?.getBoolean("volumeDownStop", false) ?: false
+        _targetApp.value = loadTargetApp()
     }
 
     fun dismissOrientationHint() {
@@ -114,6 +120,30 @@ object AppStore {
     fun setVolumeDownStop(enabled: Boolean) {
         _volumeDownStop.value = enabled
         prefs?.edit()?.putBoolean("volumeDownStop", enabled)?.apply()
+    }
+
+    fun setTargetApp(app: TargetApp?) {
+        val clean = app?.let {
+            val pkg = it.packageName.trim()
+            if (pkg.isEmpty()) null else TargetApp(pkg, it.label.trim().ifBlank { pkg })
+        }
+        _targetApp.value = clean
+        prefs?.edit()?.apply {
+            if (clean == null) {
+                remove("targetPkg")
+                remove("targetLabel")
+            } else {
+                putString("targetPkg", clean.packageName)
+                putString("targetLabel", clean.label)
+            }
+        }?.apply()
+    }
+
+    private fun loadTargetApp(): TargetApp? {
+        val pkg = prefs?.getString("targetPkg", null)?.trim().orEmpty()
+        if (pkg.isEmpty()) return null
+        val label = prefs?.getString("targetLabel", null)?.trim().orEmpty().ifBlank { pkg }
+        return TargetApp(pkg, label)
     }
 
     fun applyPreset(preset: ClickPresets.Preset) {

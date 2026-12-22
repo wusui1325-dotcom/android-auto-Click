@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.wusui.androidautoclick.engine.ForegroundDump
 import com.wusui.androidautoclick.overlay.ScreenCoords
 import com.wusui.androidautoclick.overlay.ScreenMetrics
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -220,6 +221,50 @@ object RootClickBackend {
 
     fun resetQueue() {
         generation.incrementAndGet()
+    }
+
+    /**
+     * Resumed foreground package via the su session this backend already uses.
+     * Shared by the uinput helper and the shell `input` fallback. Returns null
+     * when su cannot see it — callers must not block playback on that.
+     * Does not touch the helper line protocol.
+     */
+    fun readResumedPackage(): String? {
+        val su = findSu() ?: return null
+        val proc = try {
+            ProcessBuilder(su, "-c", "dumpsys activity activities")
+                .redirectErrorStream(true)
+                .start()
+        } catch (_: Exception) {
+            return null
+        }
+        val output = StringBuilder()
+        val reader = Thread({
+            try {
+                proc.inputStream.bufferedReader().use { reader ->
+                    val buf = CharArray(4096)
+                    while (true) {
+                        val n = reader.read(buf)
+                        if (n < 0) break
+                        output.append(buf, 0, n)
+                        if (output.length > 1_500_000) break
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }, "root-foreground").apply { isDaemon = true }
+        reader.start()
+        val finished = try {
+            proc.waitFor(2, TimeUnit.SECONDS)
+        } catch (_: Exception) {
+            false
+        }
+        if (!finished) {
+            try { proc.destroyForcibly() } catch (_: Exception) {}
+            return null
+        }
+        try { reader.join(500) } catch (_: Exception) {}
+        return ForegroundDump.parseResumedPackage(output.toString())
     }
 
     private fun submit(

@@ -916,5 +916,22 @@
     
 <string name="volume_stop_hint">During a run, volume down stops it without changing volume</string>
     
+<string name="params_target_app">Target app</string>
+    
+<string name="params_target_hint">When set, clicks wait until this app is in front</string>
+    
+<string name="params_target_none">None</string>
+    
+<string name="params_target_pick">Choose target app</string>
+    
+<string name="params_target_clear">Clear target</string>
+    
+<string name="params_target_current">Current: %1$s</string>
+    
+<string name="params_target_empty">No launchable apps found</string>
+    
+<string name="status_waiting_app">Waiting for %1$s</string>
+    
+<string name="status_target_unchecked">Could not check the target app; clicking as usual</string>
 </resources>
 

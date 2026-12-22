@@ -55,6 +55,11 @@ object ClickEngine {
     private var lastRecordStamp = 0L
     private var consecutiveFails = 0
     private var screenInteractive = true
+    /** Taps already finished on the held point, so a wait resumes that point. */
+    private var heldClickDone = 0
+    private var targetUnverifiedSaid = false
+    private var lastNotifiedStatus = ""
+    private var pendingDecision: PlaybackPlan.Decision.Run? = null
 
     private fun useRootBackend(): Boolean =
         AppStore.clickBackend.value == ClickBackend.ROOT
@@ -93,6 +98,11 @@ object ClickEngine {
         cursor = PlaybackPlan.PlaybackCursor()
         consecutiveFails = 0
         AppStore.setDeleteMode(false)
+        heldClickDone = 0
+        targetUnverifiedSaid = false
+        lastNotifiedStatus = ""
+        pendingDecision = null
+        ForegroundMonitor.clear()
         startElapsed = SystemClock.elapsedRealtime()
         startWallMs = System.currentTimeMillis()
         playbackFromOverlay = fromOverlay
@@ -196,6 +206,11 @@ object ClickEngine {
         RootClickBackend.resetQueue()
         main.removeCallbacksAndMessages(null)
         consecutiveFails = 0
+        heldClickDone = 0
+        targetUnverifiedSaid = false
+        lastNotifiedStatus = ""
+        pendingDecision = null
+        ForegroundMonitor.clear()
         _status.update {
             it.copy(
                 running = false,
@@ -203,6 +218,7 @@ object ClickEngine {
                 countdownSec = 0,
                 nextOrder = 0,
                 remainingPoints = 0,
+                banner = "",
                 message = if (was) msg(R.string.status_stopped) else it.message
             )
         }
@@ -346,8 +362,17 @@ object ClickEngine {
         if (RunTiming.deadlineReached(params.stopAfterMs, elapsed)) {
             finish(StopReason.TIME_LIMIT, finishedAllCycles = false); return
         }
+        if (pendingDecision == null && holdIfTargetBlocks(gen, clicksDone = 0)) return
+        val resumeDone = heldClickDone
+        heldClickDone = 0
         val items = PlaybackPlan.build(AppStore.orderedNodes())
-        val (nextCursor, decision) = PlaybackPlan.advance(cursor, items, params.cycleCount)
+        var nextCursor = cursor
+        val decision = pendingDecision ?: run {
+            val (advancedCursor, advanced) = PlaybackPlan.advance(cursor, items, params.cycleCount)
+            nextCursor = advancedCursor
+            advanced
+        }
+        pendingDecision = null
         when (decision) {
             PlaybackPlan.Decision.StopEmpty -> {
                 finish(StopReason.EMPTY, finishedAllCycles = false); return
@@ -358,12 +383,16 @@ object ClickEngine {
             is PlaybackPlan.Decision.Run -> {
                 cursor = nextCursor
                 val item = decision.item
+                val unchecked = targetUnverifiedSaid &&
+                    AppStore.targetApp.value != null &&
+                    ForegroundMonitor.peek() is ForegroundSnapshot.Unknown
                 _status.update {
                     it.copy(
                         currentOrder = item.node.order,
                         cycleIndex = decision.cycleIndex,
                         countingDown = false,
-                        message = msg(R.string.status_cycle_order, decision.cycleIndex + 1, item.node.order)
+                        message = msg(R.string.status_cycle_order, decision.cycleIndex + 1, item.node.order),
+                        banner = if (unchecked) msg(R.string.status_target_unchecked) else ""
                     )
                 }
                 when (item.action) {
@@ -374,6 +403,7 @@ object ClickEngine {
                         } else {
                             val (x1, y1) = jitter(item.node.x, item.node.y, params)
                             val (x2, y2) = jitter(end.x, end.y, params)
+                            if (holdIfTargetBlocks(gen, clicksDone = 0, decision = decision)) return
                             injectSwipe(x1, y1, x2, y2, params.swipeDurationMs) { outcome ->
                                 if (!stillCurrent(gen)) return@injectSwipe
                                 if (!applyOutcome(outcome, bump = true)) return@injectSwipe
@@ -382,7 +412,7 @@ object ClickEngine {
                         }
                     }
                     PlaybackPlan.Action.SKIP -> finishStep(gen, decision)
-                    PlaybackPlan.Action.CLICKS -> runClicks(gen, item.node, params, 0, decision)
+                    PlaybackPlan.Action.CLICKS -> runClicks(gen, item.node, params, resumeDone, decision)
                 }
             }
         }
@@ -410,6 +440,7 @@ object ClickEngine {
             finishStep(gen, decision)
             return
         }
+        if (holdIfTargetBlocks(gen, clicksDone = done, decision = decision)) return
         val (x, y) = jitter(node.x, node.y, params)
         injectClick(x, y, node.tapDurationMs.coerceAtLeast(1L)) { outcome ->
             if (!stillCurrent(gen)) return@injectClick
@@ -581,6 +612,72 @@ object ClickEngine {
             }
         }
         return jx.coerceAtLeast(0f) to jy.coerceAtLeast(0f)
+    }
+
+    /**
+     * @return true when the point is held and a slow re-check is scheduled.
+     * Stop, screen-off, and cancel still drop the callback immediately.
+     */
+    private fun holdIfTargetBlocks(
+        gen: Int,
+        clicksDone: Int,
+        decision: PlaybackPlan.Decision.Run? = null
+    ): Boolean {
+        if (!stillCurrent(gen)) return true
+        val target = AppStore.targetApp.value ?: return false
+        return when (TargetWait.permission(target.packageName, ForegroundMonitor.latest(useRootBackend()))) {
+            TargetWait.Permission.ALLOW -> false
+            TargetWait.Permission.UNVERIFIED -> {
+                if (!targetUnverifiedSaid) noteTargetUnchecked()
+                false
+            }
+            TargetWait.Permission.WAIT -> {
+                heldClickDone = clicksDone
+                pendingDecision = decision
+                showWaiting(target)
+                scheduleTargetRecheck(gen)
+                true
+            }
+        }
+    }
+
+    /**
+     * Re-check on a slow poll. Stop-after still fires at its deadline, which may
+     * be sooner than [TargetWait.WAIT_MS]; that tick stops before injecting.
+     */
+    private fun scheduleTargetRecheck(gen: Int) {
+        val params = AppStore.params.value
+        val wait = if (params.stopAfterMs > 0) {
+            val remain = params.stopAfterMs - (SystemClock.elapsedRealtime() - startElapsed)
+            if (remain <= 0L) {
+                finish(StopReason.TIME_LIMIT, finishedAllCycles = false)
+                return
+            }
+            remain.coerceAtMost(TargetWait.WAIT_MS)
+        } else {
+            TargetWait.WAIT_MS
+        }
+        main.postDelayed({ if (stillCurrent(gen)) tick(gen) }, wait.coerceAtLeast(1L))
+    }
+
+    private fun showWaiting(target: TargetApp?) {
+        val label = target?.label?.trim().orEmpty().ifBlank { target?.packageName.orEmpty() }
+        val text = msg(R.string.status_waiting_app, label)
+        _status.update { it.copy(message = text, banner = text) }
+        notifyStatus(text)
+    }
+
+    private fun noteTargetUnchecked() {
+        targetUnverifiedSaid = true
+        val text = msg(R.string.status_target_unchecked)
+        _status.update { it.copy(message = text, banner = text) }
+        notifyStatus(text)
+    }
+
+    private fun notifyStatus(text: String) {
+        if (text.isEmpty() || text == lastNotifiedStatus) return
+        lastNotifiedStatus = text
+        AppStore.appContext?.let { ClickNotification.showRunning(it, text) }
     }
 
     private fun setError(msg: String) {

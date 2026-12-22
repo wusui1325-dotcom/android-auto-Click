@@ -916,5 +916,22 @@
     
 <string name="volume_stop_hint">运行中按音量减即停止，该次不改音量</string>
     
+<string name="params_target_app">目标应用</string>
+    
+<string name="params_target_hint">指定后，只有该应用在前台时才会点击</string>
+    
+<string name="params_target_none">不指定</string>
+    
+<string name="params_target_pick">选择目标应用</string>
+    
+<string name="params_target_clear">清除目标</string>
+    
+<string name="params_target_current">当前：%1$s</string>
+    
+<string name="params_target_empty">找不到可启动的应用</string>
+    
+<string name="status_waiting_app">等待 %1$s 到前台</string>
+    
+<string name="status_target_unchecked">无法确认目标应用是否在前台，已照常点击</string>
 </resources>
 
