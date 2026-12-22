@@ -975,4 +975,7 @@
     <string name="help_dialog_ok">知道了</string>
     <string name="menu_item_limits">上限与倒数</string>
     <string name="menu_need_perm_short">需开启权限</string>
+    <string name="battery_opt_title">忽略电池优化</string>
+    <string name="battery_opt_on">已允许后台不受限制运行，可大幅降低系统自动关闭无障碍权限的概率。</string>
+    <string name="battery_opt_off_hint">开启后可防止系统省电机制在后台回收进程，避免无障碍权限经常被关闭。</string>
 </resources>

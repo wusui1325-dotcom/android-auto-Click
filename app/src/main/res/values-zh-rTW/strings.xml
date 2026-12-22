@@ -975,4 +975,7 @@
     <string name="help_dialog_ok">知道了</string>
     <string name="menu_item_limits">上限與倒數</string>
     <string name="menu_need_perm_short">需開啟權限</string>
+    <string name="battery_opt_title">忽略電池最佳化</string>
+    <string name="battery_opt_on">已允許背景不受限制運行，可大幅降低系統自動關閉無障礙權限的機率。</string>
+    <string name="battery_opt_off_hint">開啟後可防止系統省電機制在背景回收進程，避免無障礙權限經常被關閉。</string>
 </resources>

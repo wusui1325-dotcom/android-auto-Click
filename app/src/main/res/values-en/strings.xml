@@ -975,4 +975,7 @@
     <string name="help_dialog_ok">OK</string>
     <string name="menu_item_limits">Limits &amp; countdown</string>
     <string name="menu_need_perm_short">Permissions needed</string>
+    <string name="battery_opt_title">Ignore battery optimization</string>
+    <string name="battery_opt_on">Unrestricted background execution is enabled, reducing the chance of the system disabling Accessibility.</string>
+    <string name="battery_opt_off_hint">Allowing unrestricted battery usage prevents the system from killing the background process and turning off Accessibility.</string>
 </resources>

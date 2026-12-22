@@ -40,23 +40,36 @@ class ClickAccessibilityService : AccessibilityService() {
     private val volumeDownCaptured = MutableStateFlow(false)
 
     override fun onServiceConnected() {
-        super.onServiceConnected()
-        instance = this
-        keyScope?.cancel()
-        keyScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        keyScope?.launch {
-            AppStore.volumeDownStop.collect { enabled ->
-                if (!enabled) volumeDownCaptured.value = false
+        try {
+            super.onServiceConnected()
+            instance = this
+            keyScope?.cancel()
+            keyScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            keyScope?.launch {
+                AppStore.volumeDownStop.collect { enabled ->
+                    if (!enabled) volumeDownCaptured.value = false
+                }
             }
-        }
-        keyScope?.launch {
-            combine(
-                AppStore.volumeDownStop,
-                ClickEngine.status.map { it.running || it.recording }.distinctUntilChanged(),
-                volumeDownCaptured
-            ) { enabled, active, captured -> enabled && (active || captured) }
-                .distinctUntilChanged()
-                .collect { setVolumeKeyFilter(it) }
+            // Dynamically toggle BOTH key filtering AND eventTypes so the service
+            // receives zero background accessibility IPC wakeups when not recording.
+            // Eliminating idle event wakeups prevents OEM battery/power monitors
+            // from killing the process and disabling accessibility permission.
+            keyScope?.launch {
+                combine(
+                    AppStore.volumeDownStop,
+                    ClickEngine.status.map { it.running }.distinctUntilChanged(),
+                    ClickEngine.status.map { it.recording }.distinctUntilChanged(),
+                    volumeDownCaptured
+                ) { volEnabled, running, recording, captured ->
+                    val wantKeyFilter = volEnabled && (running || recording || captured)
+                    wantKeyFilter to recording
+                }
+                    .distinctUntilChanged()
+                    .collect { (wantKeyFilter, recording) ->
+                        syncServiceInfo(filterKeys = wantKeyFilter, listenClicks = recording)
+                    }
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -71,76 +84,97 @@ class ClickAccessibilityService : AccessibilityService() {
     }
 
     private fun detach() {
-        if (instance !== this) return
-        val active = ClickEngine.status.value.let { it.running || it.recording }
-        val usingRoot = AppStore.clickBackend.value == ClickBackend.ROOT
-        instance = null
-        stopKeyWatch()
-        ClickEngine.onAccessibilityLost()
-        if (RunShutdown.accessibilityOff(usingRoot, active).stopOverlay && OverlayService.isRunning) {
-            startService(
-                Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_RELEASE)
-            )
+        try {
+            if (instance !== this) return
+            val active = ClickEngine.status.value.let { it.running || it.recording }
+            val usingRoot = AppStore.clickBackend.value == ClickBackend.ROOT
+            instance = null
+            stopKeyWatch()
+            ClickEngine.onAccessibilityLost()
+            if (RunShutdown.accessibilityOff(usingRoot, active).stopOverlay && OverlayService.isRunning) {
+                // Use direct in-process release instead of background startService()
+                // to avoid IllegalStateException crashes on Android 8+.
+                OverlayService.requestRelease()
+            }
+        } catch (_: Throwable) {
         }
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val st = ClickEngine.status.value
-        // Capture is published before stop so the filter does not drop for the
-        // rest of this press when the run ends inside the stop callback.
-        return EmergencyStop.dispatchVolumeDown(
-            optionEnabled = AppStore.volumeDownStop.value,
-            running = st.running,
-            recording = st.recording,
-            action = event.action,
-            keyCode = event.keyCode,
-            pressCaptured = volumeDownCaptured.value,
-            repeatCount = event.repeatCount,
-            setCaptured = { volumeDownCaptured.value = it },
-            stopPlayback = { ClickEngine.stop() },
-            stopRecording = { ClickEngine.stopRecording() }
-        )
+        return try {
+            val st = ClickEngine.status.value
+            // Capture is published before stop so the filter does not drop for the
+            // rest of this press when the run ends inside the stop callback.
+            EmergencyStop.dispatchVolumeDown(
+                optionEnabled = AppStore.volumeDownStop.value,
+                running = st.running,
+                recording = st.recording,
+                action = event.action,
+                keyCode = event.keyCode,
+                pressCaptured = volumeDownCaptured.value,
+                repeatCount = event.repeatCount,
+                setCaptured = { volumeDownCaptured.value = it },
+                stopPlayback = { ClickEngine.stop() },
+                stopRecording = { ClickEngine.stopRecording() }
+            )
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (!ClickEngine.status.value.recording) return
-        // Ignore clicks on AutoClick's own overlay bar / popups during recording.
-        if (event.packageName?.toString() == packageName) return
-        val type = event.eventType
-        if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
-            type != AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
-        ) return
-        val node = event.source ?: return
         try {
+            // Ignore clicks on AutoClick's own overlay bar / popups during recording.
+            if (event.packageName?.toString() == packageName) return
+            val type = event.eventType
+            if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+                type != AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+            ) return
+            val node = event.source ?: return
             val rect = android.graphics.Rect()
             node.getBoundsInScreen(rect)
             if (rect.isEmpty) return
             ClickEngine.onAccessibilityClick(rect.centerX().toFloat(), rect.centerY().toFloat())
-        } finally {
-            // AccessibilityNodeInfo.recycle() deprecated/no-op on modern APIs — do not call.
+        } catch (_: Throwable) {
+            // Never let an uncaught exception escape onAccessibilityEvent,
+            // or Android will immediately disable the AccessibilityService.
         }
     }
 
     override fun onInterrupt() {}
 
     private fun stopKeyWatch() {
-        keyScope?.cancel()
-        keyScope = null
-        volumeDownCaptured.value = false
-        setVolumeKeyFilter(false)
+        try {
+            keyScope?.cancel()
+            keyScope = null
+            volumeDownCaptured.value = false
+            syncServiceInfo(filterKeys = false, listenClicks = false)
+        } catch (_: Throwable) {
+        }
     }
 
-    /** Request key filtering only while volume-down stop can actually fire. */
-    private fun setVolumeKeyFilter(enabled: Boolean) {
+    /**
+     * Request key filtering only while volume-down stop can actually fire,
+     * and request click events ONLY while recording is active so idle CPU/IPC
+     * wakeups stay at zero.
+     */
+    private fun syncServiceInfo(filterKeys: Boolean, listenClicks: Boolean) {
         try {
             val info = serviceInfo ?: return
-            val flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
-            val has = info.flags and flag != 0
-            if (has == enabled) return
-            info.flags = if (enabled) info.flags or flag else info.flags and flag.inv()
+            val keyFlag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            val newFlags = if (filterKeys) info.flags or keyFlag else info.flags and keyFlag.inv()
+            val newEventTypes = if (listenClicks) {
+                AccessibilityEvent.TYPE_VIEW_CLICKED or AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+            } else {
+                0
+            }
+            if (info.flags == newFlags && info.eventTypes == newEventTypes) return
+            info.flags = newFlags
+            info.eventTypes = newEventTypes
             serviceInfo = info
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
     }
 
@@ -152,7 +186,7 @@ class ClickAccessibilityService : AccessibilityService() {
     fun applicationPackagesTopFirst(): List<String> {
         val wins = try {
             windows
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             return emptyList()
         } ?: return emptyList()
         val out = ArrayList<String>(wins.size)
@@ -160,7 +194,7 @@ class ClickAccessibilityService : AccessibilityService() {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val pkg = try {
                 w.root?.packageName?.toString()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 null
             } ?: continue
             if (pkg.isNotBlank()) out.add(pkg)

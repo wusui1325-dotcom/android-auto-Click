@@ -114,14 +114,24 @@ fun HomeExperience() {
         ActivityResultContracts.RequestPermission()
     ) { }
     val startFresh: (String) -> Unit = { typeName ->
-        requestNotification(context, notifLauncher)
-        val intent = Intent(context, OverlayService::class.java)
-            .putExtra(OverlayService.EXTRA_TYPE, typeName)
-        ContextCompat.startForegroundService(context, intent)
+        try {
+            requestNotification(context, notifLauncher)
+            val intent = Intent(context, OverlayService::class.java)
+                .putExtra(OverlayService.EXTRA_TYPE, typeName)
+            ContextCompat.startForegroundService(context, intent)
+        } catch (_: Throwable) {
+            notice = t(context, R.string.start_need_overlay)
+            noticeError = true
+        }
     }
     val startStaged: () -> Unit = {
-        requestNotification(context, notifLauncher)
-        ContextCompat.startForegroundService(context, Intent(context, OverlayService::class.java))
+        try {
+            requestNotification(context, notifLauncher)
+            ContextCompat.startForegroundService(context, Intent(context, OverlayService::class.java))
+        } catch (_: Throwable) {
+            notice = t(context, R.string.start_need_overlay)
+            noticeError = true
+        }
     }
     val flash: (String, Boolean) -> Unit = { text, error ->
         notice = text
@@ -156,9 +166,13 @@ fun HomeExperience() {
 
     val handleStartTap: () -> Unit = {
         if (overlayRunning) {
-            context.startService(
-                Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_HIDE)
-            )
+            try {
+                context.startService(
+                    Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_HIDE)
+                )
+            } catch (_: Throwable) {
+                OverlayService.requestRelease()
+            }
             pickType = false
         } else if (!ready) {
             openMissing(
@@ -874,7 +888,20 @@ private fun PermissionsDetail(
             trailing = if (perms.overlay) null else stringResource(R.string.go_enable),
             checked = perms.overlay,
             showArrow = !perms.overlay,
+            dividerBelow = true,
             onClick = { if (!perms.overlay) PermissionHelper.openOverlaySettings(context) }
+        )
+        SettingsRow(
+            title = stringResource(R.string.battery_opt_title),
+            helpText = if (perms.batteryUnrestricted) {
+                stringResource(R.string.battery_opt_on)
+            } else {
+                stringResource(R.string.battery_opt_off_hint)
+            },
+            trailing = if (perms.batteryUnrestricted) null else stringResource(R.string.go_enable),
+            checked = perms.batteryUnrestricted,
+            showArrow = !perms.batteryUnrestricted,
+            onClick = { if (!perms.batteryUnrestricted) PermissionHelper.openBatteryOptimizationSettings(context) }
         )
     }
 }

@@ -70,26 +70,32 @@ import com.wusui.androidautoclick.ui.components.CircleBack
 import com.wusui.androidautoclick.ui.components.HelpCircleButton
 import java.time.ZoneId
 
-internal data class PermSnapshot(val accessibility: Boolean, val overlay: Boolean)
+internal data class PermSnapshot(
+    val accessibility: Boolean,
+    val overlay: Boolean,
+    val batteryUnrestricted: Boolean = true
+)
 
 @Composable
 internal fun rememberPerms(): PermSnapshot {
     val context = LocalContext.current
     var accessibility by remember { mutableStateOf(PermissionHelper.isAccessibilityEnabled(context)) }
     var overlay by remember { mutableStateOf(PermissionHelper.canDrawOverlay(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(PermissionHelper.isIgnoringBatteryOptimizations(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessibility = PermissionHelper.isAccessibilityEnabled(context)
                 overlay = PermissionHelper.canDrawOverlay(context)
+                batteryUnrestricted = PermissionHelper.isIgnoringBatteryOptimizations(context)
                 RootClickBackend.refreshDetection()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    return PermSnapshot(accessibility, overlay)
+    return PermSnapshot(accessibility, overlay, batteryUnrestricted)
 }
 
 @Composable

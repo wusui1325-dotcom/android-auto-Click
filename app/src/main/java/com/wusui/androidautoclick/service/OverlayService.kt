@@ -38,7 +38,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.widget.SwitchCompat
+import android.widget.Switch
 import androidx.core.app.ServiceCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -104,6 +104,15 @@ class OverlayService : Service() {
         val runningFlow: StateFlow<Boolean> = _running.asStateFlow()
         val isRunning: Boolean get() = _running.value
 
+        @Volatile
+        private var activeInstance: OverlayService? = null
+
+        /** Safely release the overlay from within the same process without background startService(). */
+        fun requestRelease() {
+            val svc = activeInstance ?: return
+            svc.mainHandler.post { svc.releaseKeepSession() }
+        }
+
         const val ACTION_SHOW = "show"
         const val ACTION_HIDE = "hide"
         /** Stop playback and the foreground service, and keep the saved points. */
@@ -164,6 +173,40 @@ class OverlayService : Service() {
     private var displayManager: DisplayManager? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var releasing = false
+    @Volatile
+    private var barActive = false
+    @Volatile
+    private var destroyed = false
+    private var barGeneration = 0
+
+    private fun safeAddView(view: View, params: WindowManager.LayoutParams): Boolean {
+        if (destroyed || !Settings.canDrawOverlays(this)) return false
+        return try {
+            windowManager.addView(view, params)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun safeUpdateViewLayout(view: View, params: WindowManager.LayoutParams) {
+        if (destroyed || !view.isAttachedToWindow) return
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun safeRemoveView(view: View) {
+        try {
+            if (view.isAttachedToWindow) {
+                windowManager.removeViewImmediate(view)
+            } else {
+                windowManager.removeView(view)
+            }
+        } catch (_: Throwable) {
+        }
+    }
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -174,6 +217,7 @@ class OverlayService : Service() {
 
     private val pulse = object : Runnable {
         override fun run() {
+            if (destroyed || !barActive) return
             if (RunShutdown.overlayPermission(
                     android.provider.Settings.canDrawOverlays(this@OverlayService)
                 ).stopOverlay
@@ -194,12 +238,18 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
+        destroyed = false
+        barActive = false
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         _running.value = true
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         displayManager = getSystemService(DISPLAY_SERVICE) as DisplayManager
         rememberScreen()
-        displayManager?.registerDisplayListener(displayListener, mainHandler)
+        try {
+            displayManager?.registerDisplayListener(displayListener, mainHandler)
+        } catch (_: Throwable) {
+        }
         watchScreen()
         startFg()
         // Only refresh markers when nodes, deleteMode, or running-lock state actually change —
@@ -212,6 +262,7 @@ class OverlayService : Service() {
                 ClickEngine.status.map { it.running }.distinctUntilChanged()
             ) { _, _, _, _ -> }
                 .collect {
+                    if (destroyed || !barActive) return@collect
                     if (!draggingMarker) {
                         markersDirty = false
                         refreshMarkers()
@@ -229,6 +280,7 @@ class OverlayService : Service() {
                 ClickEngine.status.map { Triple(it.running, it.paused, it.recording) }.distinctUntilChanged()
             ) { _, _, _, _, _ -> }
                 .collect {
+                    if (destroyed || !barActive) return@collect
                     rebuildBarIfNeeded()
                     syncKeepScreenOn()
                 }
@@ -238,6 +290,7 @@ class OverlayService : Service() {
                 .map { arrayOf(it.running, it.paused, it.countingDown, it.countdownSec, it.nextOrder, it.remainingPoints, it.banner, it.lastError, it.message).contentHashCode() }
                 .distinctUntilChanged()
                 .collect {
+                    if (destroyed || !barActive) return@collect
                     refreshStatusLine()
                     toastEngineError()
                     toastRunStopSummary()
@@ -247,6 +300,7 @@ class OverlayService : Service() {
             var langReady = false
             AppStore.language.collect {
                 if (!langReady) { langReady = true; return@collect }
+                if (destroyed || !barActive) return@collect
                 ClickNotification.ensureChannel(this@OverlayService, force = true)
                 startFg()
                 lastBarKey = ""
@@ -594,13 +648,24 @@ class OverlayService : Service() {
         }
     }
 
-    private fun startFg() {
-        ServiceCompat.startForeground(
-            this,
-            ClickNotification.OVERLAY_NOTIFY_ID,
-            ClickNotification.buildOverlayKeepAlive(this, s(R.string.notif_overlay_bar)),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        )
+    private fun startFg(): Boolean {
+        return try {
+            ClickNotification.ensureChannel(this)
+            val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(
+                this,
+                ClickNotification.OVERLAY_NOTIFY_ID,
+                ClickNotification.buildOverlayKeepAlive(this, s(R.string.notif_overlay_bar)),
+                fgType
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -621,19 +686,23 @@ class OverlayService : Service() {
             return START_STICKY
         }
         if (intent?.action == ACTION_FIND_BAR) {
-            startFg()
+            if (!startFg() || !Settings.canDrawOverlays(this)) {
+                closeAll(endSession = false)
+                return START_NOT_STICKY
+            }
+            barActive = true
             if (barView == null) {
                 if (!showBar()) {
                     closeAll(endSession = false)
                     return START_NOT_STICKY
                 }
-                barView?.post { findBarNow() }
+                barView?.post { if (!destroyed && barActive) findBarNow() }
             } else {
                 findBarNow()
             }
             return START_STICKY
         }
-        startFg()
+        val fgOk = startFg()
         val restarted = intent == null || (flags and START_FLAG_REDELIVERY) != 0
         val action = SessionStartPolicy.resolve(
             requestedTypeName = intent?.getStringExtra(EXTRA_TYPE),
@@ -659,6 +728,11 @@ class OverlayService : Service() {
             SessionStartPolicy.Action.Keep,
             SessionStartPolicy.Action.Stop -> Unit
         }
+        if (!fgOk) {
+            closeAll(endSession = false)
+            return START_NOT_STICKY
+        }
+        barActive = true
         if (!showBar()) {
             closeAll(endSession = false)
             return START_NOT_STICKY
@@ -677,6 +751,8 @@ class OverlayService : Service() {
     }
 
     private fun closeAll(endSession: Boolean = true) {
+        barActive = false
+        barGeneration++
         ClickEngine.stop()
         ClickEngine.stopRecording()
         if (endSession) AppStore.endSession()
@@ -816,9 +892,9 @@ class OverlayService : Service() {
     // ── Control bar ────────────────────────────────────────────
 
     private fun showBar(): Boolean {
-        if (!android.provider.Settings.canDrawOverlays(this)) return false
-        rebuildBar(animated = barView == null)
-        return true
+        if (destroyed || !android.provider.Settings.canDrawOverlays(this)) return false
+        rebuildBar(animated = false)
+        return barView != null
     }
 
     private var lastBarKey = ""
@@ -942,12 +1018,11 @@ class OverlayService : Service() {
     }
 
     private fun rebuildBar(animated: Boolean = false) {
+        if (destroyed || !barActive || !Settings.canDrawOverlays(this)) return
         val motion = animated && animationsEnabled()
         if (barAnimating && motion) return
-        val st = ClickEngine.status.value
-        val vertical = AppStore.barVertical.value
-        val sizeIdx = AppStore.barSize.value
         lastBarKey = barStructureKey()
+        val gen = ++barGeneration
 
         val oldHost = barView
         if (motion && oldHost != null) {
@@ -960,20 +1035,28 @@ class OverlayService : Service() {
                 .setDuration(120L)
                 .setInterpolator(AccelerateInterpolator())
                 .withEndAction {
-                    try { windowManager.removeView(oldHost) } catch (_: Exception) {}
+                    safeRemoveView(oldHost)
                     if (barView === oldHost) barView = null
-                    mountBar(enterAnim = true)
+                    if (destroyed || !barActive || gen != barGeneration) {
+                        barAnimating = false
+                        return@withEndAction
+                    }
+                    mountBar(enterAnim = true, gen = gen)
                 }
                 .start()
         } else {
             oldHost?.animate()?.cancel()
-            oldHost?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+            oldHost?.let { safeRemoveView(it) }
             barView = null
-            mountBar(enterAnim = motion)
+            mountBar(enterAnim = motion, gen = gen)
         }
     }
 
-    private fun mountBar(enterAnim: Boolean) {
+    private fun mountBar(enterAnim: Boolean, gen: Int = barGeneration) {
+        if (destroyed || !barActive || !Settings.canDrawOverlays(this)) {
+            barAnimating = false
+            return
+        }
         val st = ClickEngine.status.value
         val vertical = AppStore.barVertical.value
         val sizeIdx = AppStore.barSize.value
@@ -1229,10 +1312,17 @@ class OverlayService : Service() {
                 host.scaleX = if (vertical) 1f else 0.94f
                 host.scaleY = if (vertical) 0.94f else 1f
             }
-            windowManager.addView(host, lp)
+            if (!safeAddView(host, lp)) {
+                barAnimating = false
+                return
+            }
             barView = host
             barParams = lp
             host.post {
+                if (destroyed || !barActive || gen != barGeneration || barView !== host) {
+                    barAnimating = false
+                    return@post
+                }
                 if (host.width > 0) { barW = host.width; barH = host.height }
                 applyBarCenter(host, lp)
                 calibrateFrom(host, lp)
@@ -1349,17 +1439,9 @@ class OverlayService : Service() {
                 params.flags,
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
             )
-            try {
-                windowManager.updateViewLayout(view, params)
-            } catch (_: Exception) {
-            }
+            safeUpdateViewLayout(view, params)
         }
-        view?.let {
-            try {
-                windowManager.removeView(it)
-            } catch (_: Exception) {
-            }
-        }
+        view?.let { safeRemoveView(it) }
         barView = null
         barParams = null
         statusLine = null
@@ -1837,7 +1919,7 @@ class OverlayService : Service() {
         }
 
         try {
-            windowManager.addView(wrap, params)
+            if (!safeAddView(wrap, params)) return
             markers[node.id] = wrap to params
             // Do not calibrate from a newly added marker: the first
             // getLocationOnScreen is often (0,0) and a refresh would jump
@@ -1927,7 +2009,10 @@ class OverlayService : Service() {
             y = frame.topFor(windowHeight)
         }
         try {
-            windowManager.addView(host, lp)
+            if (!safeAddView(host, lp)) {
+                toast(s(R.string.toast_popup_fail, title))
+                return
+            }
             popupView = host
             ViewCompat.setOnApplyWindowInsetsListener(host) { view, insets ->
                 val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
@@ -2011,7 +2096,7 @@ class OverlayService : Service() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
-        line.addView(SwitchCompat(this).apply {
+        line.addView(Switch(this).apply {
             isChecked = AppStore.volumeDownStop.value
             setOnCheckedChangeListener { _, checked ->
                 AppStore.setVolumeDownStop(checked)
@@ -2690,11 +2775,7 @@ class OverlayService : Service() {
                 val (x, y) = OverlayGeometry.dockTopLeft(edge, sw, sh, guessW, guessH, cut, dp(12))
                 lp.x = x - layoutOffset.x
                 lp.y = y - layoutOffset.y
-                try {
-                    windowManager.addView(tv, lp)
-                } catch (_: Exception) {
-                    continue
-                }
+                if (!safeAddView(tv, lp)) continue
                 docks[edge] = tv to lp
             } else {
                 tv = existing.first
@@ -2856,15 +2937,27 @@ class OverlayService : Service() {
         }
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep the floating bar & service alive when the user swipes the app from Recents.
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        destroyed = true
+        barActive = false
+        barGeneration++
+        if (activeInstance === this) activeInstance = null
         screenReceiver?.let {
             try {
                 unregisterReceiver(it)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
         screenReceiver = null
-        displayManager?.unregisterDisplayListener(displayListener)
+        try {
+            displayManager?.unregisterDisplayListener(displayListener)
+        } catch (_: Throwable) {
+        }
         displayManager = null
         observeJob?.cancel()
         scope?.cancel()
