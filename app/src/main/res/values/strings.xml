@@ -33,6 +33,7 @@
     <string name="start_ready_sub">選擇單點／多點／錄製</string>
     <string name="start_need_perm">請先開權限</string>
     <string name="start">開始</string>
+    <string name="click_haptic">點擊震動</string>
     <string name="section_start_type">開始類型</string>
     <string name="session_single">單點</string>
     <string name="session_multi">多點</string>

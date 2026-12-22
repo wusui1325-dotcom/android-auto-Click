@@ -33,6 +33,7 @@
     <string name="start_ready_sub">Pick Single / Multi / Record</string>
     <string name="start_need_perm">Enable permissions first</string>
     <string name="start">Start</string>
+    <string name="click_haptic">Click vibration</string>
     <string name="section_start_type">Session type</string>
     <string name="session_single">Single</string>
     <string name="session_multi">Multi</string>

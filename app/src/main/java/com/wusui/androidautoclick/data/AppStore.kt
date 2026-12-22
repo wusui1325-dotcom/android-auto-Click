@@ -57,6 +57,10 @@ object AppStore {
     private val _clickBackend = MutableStateFlow(ClickBackend.ACCESSIBILITY)
     val clickBackend: StateFlow<ClickBackend> = _clickBackend.asStateFlow()
 
+    /** Short tick when a click actually injects. Default on. */
+    private val _clickHaptic = MutableStateFlow(true)
+    val clickHaptic: StateFlow<Boolean> = _clickHaptic.asStateFlow()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -67,6 +71,12 @@ object AppStore {
         val savedLang = prefs?.getString("appLanguage", null)
         _language.value = com.wusui.androidautoclick.i18n.AppLang.fromTag(savedLang).tag
         _clickBackend.value = parseBackend(prefs?.getString("clickBackend", null))
+        _clickHaptic.value = prefs?.getBoolean("clickHaptic", true) ?: true
+    }
+
+    fun setClickHaptic(on: Boolean) {
+        _clickHaptic.value = on
+        prefs?.edit()?.putBoolean("clickHaptic", on)?.apply()
     }
 
     fun setClickBackend(backend: ClickBackend) {

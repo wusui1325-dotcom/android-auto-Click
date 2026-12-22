@@ -57,6 +57,7 @@ import com.wusui.androidautoclick.service.PermissionHelper
 import com.wusui.androidautoclick.ui.components.SectionLabel
 import com.wusui.androidautoclick.ui.components.SettingsCard
 import com.wusui.androidautoclick.ui.components.SettingsRow
+import com.wusui.androidautoclick.ui.components.SwitchRow
 
 class MainActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -98,6 +99,7 @@ private fun HomeScreen() {
     val barSize by AppStore.barSize.collectAsState()
     val language by AppStore.language.collectAsState()
     val clickBackend by AppStore.clickBackend.collectAsState()
+    val clickHaptic by AppStore.clickHaptic.collectAsState()
     val rootStatus by RootClickBackend.status.collectAsState()
     val rootBusy by RootClickBackend.busy.collectAsState()
     val notifLauncher = rememberLauncherForActivityResult(
@@ -306,6 +308,11 @@ private fun HomeScreen() {
                     }
                 )
             }
+            SwitchRow(
+                title = stringResource(R.string.click_haptic),
+                checked = clickHaptic,
+                onChange = { AppStore.setClickHaptic(it) }
+            )
         }
 
         if (pickType && ready && !overlayRunning) {
